@@ -6,6 +6,9 @@ ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
 project 'Runner', {
   'Debug' => :debug,
+  'Debug-prod' => :debug,
+  'Profile-prod' => :release,
+  'Release-prod' => :release,
   'Debug-dev' => :debug,
   'Profile-dev' => :release,
   'Release-dev' => :release,

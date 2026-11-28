@@ -1,0 +1,4 @@
+// Public OAuth identifiers for iOS production only. No client secret.
+GOOGLE_IOS_CLIENT_ID = 878263733237-evmp9c2g0l394cm38qj0b6tji90t8cfd.apps.googleusercontent.com
+GOOGLE_SERVER_CLIENT_ID = 878263733237-1jtodjb761vcnggq2343bibdc7vvlv2k.apps.googleusercontent.com
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.878263733237-evmp9c2g0l394cm38qj0b6tji90t8cfd
