@@ -8,6 +8,7 @@ on:
       - infra/db/**
       - infra/windows/**
       - infra/pm2/**
+      - infra/paths/**
       - requirements*.txt
       - .github/workflows/database-checks.yml
       - .github/workflows/deploy-development.yml
@@ -23,7 +24,7 @@ on:
         default: false
         type: boolean
       apply_migrations:
-        description: Apply pending development migrations after backup
+        description: Apply pending development migrations
         default: false
         type: boolean
 permissions:
@@ -50,4 +51,4 @@ jobs:
           BIND_RECOVERED: ${{ inputs.bind_recovered_members || false }}
           APPLY_MIGRATIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_migrations || false }}
         run: |
-          & .\infra\windows\deploy-development.ps1 -DeployRoot 'D:\network_share\apps\development\split' -Port ([int]$env:DEPLOY_PORT) -ExpectedCommit $env:DEPLOY_COMMIT -ApplyMigrations:($env:APPLY_MIGRATIONS -eq 'true') -BindRecoveredMembers:($env:BIND_RECOVERED -eq 'true')
+          & .\infra\windows\deploy-development.ps1 -Port ([int]$env:DEPLOY_PORT) -ExpectedCommit $env:DEPLOY_COMMIT -ApplyMigrations:($env:APPLY_MIGRATIONS -eq 'true') -BindRecoveredMembers:($env:BIND_RECOVERED -eq 'true')
