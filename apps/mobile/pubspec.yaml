@@ -1,5 +1,5 @@
 name: split_paper
-description: "A new Flutter project."
+description: "Split Paper: split expenses with any group."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -28,6 +28,9 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  # the account screens of app_kit, vendored at 0.2.1 (vendor/app_kit_ui; never edited in place)
+  app_kit_ui:
+    path: ../../vendor/app_kit_ui
   device_info_plus: ^11.5.0
   package_info_plus: ^8.3.0
   flutter:
@@ -49,6 +52,9 @@ dependencies:
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  # the simulator screenshots (integration_test/screens_test.dart)
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to

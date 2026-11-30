@@ -6,7 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import '../lib/identity/app_auth.dart';
+import 'package:app_kit_ui/app_kit_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,7 +78,7 @@ void main() {
       addTearDown(auth.dispose);
       await auth.login('test@example.test', 'test-password');
       expect(
-        await auth.storage.read(key: 'split.installation.id.v1'),
+        await const FlutterSecureStorage().read(key: 'split.installation.id.v1'),
         installation,
       );
       expect(auth.session, isNotNull);

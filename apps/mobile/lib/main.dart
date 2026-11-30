@@ -1,18 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
-import 'identity/app_auth.dart';
 import 'dart:io';
+
+import 'package:app_kit_ui/app_kit_ui.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import 'account.dart' as account;
+import 'app_config.dart';
+import 'environment_banner.dart';
+import 'split_drawer.dart';
+import 'strings.dart';
+
 part 'legacy_group.dart';
 
-const apiBase = String.fromEnvironment(
-  'SPLIT_API_BASE_URL',
-  defaultValue: 'http://127.0.0.1:3400',
-);
-const useApplicationIdentity = bool.fromEnvironment('APP_AUTH_V2');
-final identity = AppAuth(product: 'split', baseUrl: apiBase);
-const devToken = String.fromEnvironment('SPLIT_DEV_TOKEN');
 const green = Color(0xff2bc653);
 const debtRed = Color(0xffc34742);
 const creditGreen = Color(0xff649767);
@@ -37,10 +38,26 @@ const legacyColors = <String, Color>{
   'Cgroup7': Color(0xff88a3ff),
 };
 final appearance = ValueNotifier<ThemeMode>(ThemeMode.system);
-void main() => runApp(const SplitApp());
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await splitLocale.load(); // the language chosen on this phone, if any
+  } catch (_) {
+    // the phone's language then
+  }
+  runApp(const SplitApp());
+}
 
 class SplitApp extends StatelessWidget {
-  const SplitApp({super.key});
+  const SplitApp({super.key, this.home, this.environment = splitEnvironment});
+
+  /// Tests and screenshots open another first screen.
+  final Widget? home;
+
+  /// The environment of the build (APP_ENV): DEV and STG builds show their strip on every screen.
+  final String environment;
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
     valueListenable: appearance,
@@ -50,7 +67,12 @@ class SplitApp extends StatelessWidget {
       themeMode: mode,
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
-      home: const Welcome(),
+      // the DEV / STG strip wraps every route, sheet and dialog; production shows none
+      builder: (context, child) => EnvironmentBanner(
+        environment: environment,
+        child: SplitLanguage(child: child ?? const SizedBox()),
+      ),
+      home: home ?? const Welcome(),
     ),
   );
   ThemeData theme(Brightness b) => ThemeData(
@@ -98,23 +120,72 @@ class SplitApp extends StatelessWidget {
   );
 }
 
+/// Redraws every open screen when the language changes (the drawer's switcher): the words of a screen are read from
+/// lib/strings at each build, so the screens below stay where they are and only their words change.
+class SplitLanguage extends StatefulWidget {
+  const SplitLanguage({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<SplitLanguage> createState() => _SplitLanguageState();
+}
+
+class _SplitLanguageState extends State<SplitLanguage> {
+  late String _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = splitLocale.current;
+    splitLocale.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    splitLocale.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted || splitLocale.current == _shown) return;
+    _shown = splitLocale.current;
+    void redraw(Element element) {
+      element.markNeedsBuild();
+      element.visitChildren(redraw);
+    }
+
+    (context as Element).visitChildren(redraw);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// An answer of the groups API (/api/v1) that is an error: the server's own words, or none.
+class ApiFailure implements Exception {
+  const ApiFailure([this.text]);
+  final String? text;
+  @override
+  String toString() => text ?? tr('api.failed');
+}
+
 class Api {
   Future<Map<String, dynamic>> call(
     String path, [
     Map<String, dynamic>? body,
   ]) async {
+    final token = useApplicationIdentity
+        ? await account.identity.accessToken()
+        : devToken;
+    if (token == null || token.isEmpty) {
+      throw ApiFailure(tr('api.sign_in'));
+    }
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final request = await client.openUrl(
         body == null ? 'GET' : 'POST',
         Uri.parse('$apiBase/api/v1$path'),
       );
-      final token = useApplicationIdentity
-          ? await identity.accessToken()
-          : devToken;
-      if (token == null || token.isEmpty) {
-        throw Exception('Sign in to continue.');
-      }
       request.headers.set('Authorization', 'Bearer $token');
       if (body != null) {
         request.headers.contentType = ContentType.json;
@@ -127,7 +198,7 @@ class Api {
           jsonDecode(await response.transform(utf8.decoder).join())
               as Map<String, dynamic>;
       if (response.statusCode != 200) {
-        throw Exception(value['error'] ?? 'Request failed');
+        throw ApiFailure(value['error']?.toString());
       }
       return value;
     } finally {
@@ -139,9 +210,29 @@ class Api {
 String money(dynamic n, [String currency = 'RON']) =>
     '${((n as num) / 100).toStringAsFixed(2).replaceFirst(RegExp(r"\.?0+$"), "")} $currency'
         .trim();
-void message(BuildContext c, Object e) => ScaffoldMessenger.of(c).showSnackBar(
-  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-);
+
+/// What went wrong, in the person's words: the kit's sentence for an account answer, Split's for the rest.
+String problem(Object e) {
+  if (e is AppAuthFailure) {
+    return switch (e.code) {
+      'google_not_configured' => tr('welcome.google_not_configured'),
+      'apple_not_configured' => tr('welcome.apple_not_configured'),
+      'email_delivery_not_configured' => tr('welcome.email_not_configured'),
+      _ => splitLocale.error(e.code),
+    };
+  }
+  if (e is SocketException || e is TimeoutException || e is HttpException) {
+    return tr('api.offline');
+  }
+  if (e is ApiFailure) return e.toString();
+  if (e is FormatException) return tr('expense.decimals');
+  final text = e.toString().replaceFirst('Exception: ', '');
+  return text.isEmpty ? tr('api.failed') : text;
+}
+
+void message(BuildContext c, Object e) => ScaffoldMessenger.of(
+  c,
+).showSnackBar(SnackBar(content: Text(e is String ? e : problem(e))));
 Widget avatar(String text, {String? asset, String? color, double size = 70}) =>
     Container(
       width: size,
@@ -183,20 +274,28 @@ Widget tile(BuildContext c, List<Widget> children, {VoidCallback? tap}) =>
     );
 
 class Welcome extends StatefulWidget {
-  const Welcome({super.key});
+  const Welcome({super.key, this.kit});
+
+  /// The account (app_kit); the app's own one unless a test gives another.
+  final AppKit? kit;
+
   @override
   State<Welcome> createState() => _WelcomeState();
 }
 
 class _WelcomeState extends State<Welcome> {
   bool signIn = false, busy = false;
+  AppKit? get kit => widget.kit ?? account.kit;
+
   @override
   void initState() {
     super.initState();
     if (useApplicationIdentity) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         try {
-          if (await identity.accessToken() != null && mounted) await enter();
+          if (await account.identity.accessToken() != null && mounted) {
+            await enter();
+          }
         } catch (e) {
           if (mounted) message(context, e);
         }
@@ -207,13 +306,16 @@ class _WelcomeState extends State<Welcome> {
   }
 
   Future<void> providerLogin(String provider) async {
+    final kit = this.kit;
+    if (kit == null) return;
     if (provider == 'Email') {
       final signedIn = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-          builder: (c) => AppAuthScreen(
-            auth: identity,
+          builder: (c) => SignInScreen(
+            kit: kit,
             title: 'split paper',
+            initialCreating: !signIn,
             onSignedIn: () => Navigator.pop(c, true),
           ),
         ),
@@ -224,11 +326,14 @@ class _WelcomeState extends State<Welcome> {
     setState(() => busy = true);
     try {
       if (provider == 'Google') {
-        await identity.google();
+        await kit.auth.google();
       } else {
-        await identity.apple();
+        await kit.auth.apple();
       }
-      if (identity.session != null && mounted) await enter();
+      if (kit.auth.signedIn && mounted) {
+        await kit.syncLanguage(); // the server learns the language this phone shows
+        if (mounted) await enter();
+      }
     } catch (e) {
       if (mounted) message(context, e);
     } finally {
@@ -241,9 +346,9 @@ class _WelcomeState extends State<Welcome> {
     try {
       final data = await Api().call('/state');
       if (mounted) {
-        await Navigator.push(
+        await Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => Home(initial: data)),
+          MaterialPageRoute(builder: (_) => Home(initial: data, kit: kit)),
         );
       }
     } catch (e) {
@@ -252,6 +357,9 @@ class _WelcomeState extends State<Welcome> {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  String method(String provider) =>
+      provider == 'Email' ? tr('welcome.email') : provider;
 
   @override
   Widget build(BuildContext c) => Scaffold(
@@ -271,9 +379,10 @@ class _WelcomeState extends State<Welcome> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
-                'Split expenses with any group.',
-                style: TextStyle(
+              Text(
+                tr('welcome.tagline'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: Colors.grey,
@@ -284,6 +393,7 @@ class _WelcomeState extends State<Welcome> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 15),
                   child: OutlinedButton(
+                    key: Key('welcome-${provider.toLowerCase()}'),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 50),
                       foregroundColor: provider == 'Apple'
@@ -302,11 +412,13 @@ class _WelcomeState extends State<Welcome> {
                     ),
                     onPressed: busy
                         ? null
-                        : useApplicationIdentity
+                        : useApplicationIdentity || widget.kit != null
                         ? () => providerLogin(provider)
                         : () => message(
                             c,
-                            '$provider authentication will be connected after the v0 review. Use the local preview below.',
+                            tr('welcome.not_connected', {
+                              'method': method(provider),
+                            }),
                           ),
                     child: Row(
                       children: [
@@ -319,7 +431,12 @@ class _WelcomeState extends State<Welcome> {
                               ),
                         Expanded(
                           child: Text(
-                            'Sign ${signIn ? 'in' : 'up'} with $provider',
+                            tr(
+                              signIn
+                                  ? 'welcome.sign_in_with'
+                                  : 'welcome.sign_up_with',
+                              {'method': method(provider)},
+                            ),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
@@ -332,18 +449,19 @@ class _WelcomeState extends State<Welcome> {
                   ),
                 ),
               const SizedBox(height: 15),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     signIn
-                        ? "Don't have an account?"
-                        : 'Already have an account?',
+                        ? tr('welcome.no_account')
+                        : tr('welcome.have_account'),
                   ),
                   TextButton(
                     onPressed: () => setState(() => signIn = !signIn),
                     child: Text(
-                      signIn ? 'Sign up.' : 'Sign in.',
+                      signIn ? tr('welcome.sign_up') : tr('welcome.sign_in'),
                       style: const TextStyle(color: green),
                     ),
                   ),
@@ -352,7 +470,9 @@ class _WelcomeState extends State<Welcome> {
               if (!useApplicationIdentity && devToken.isNotEmpty)
                 TextButton(
                   onPressed: busy ? null : enter,
-                  child: Text(busy ? 'Loading…' : 'Open local v0 preview'),
+                  child: Text(
+                    busy ? tr('common.loading') : tr('welcome.preview'),
+                  ),
                 ),
             ],
           ),
@@ -364,16 +484,63 @@ class _WelcomeState extends State<Welcome> {
 
 class Home extends StatefulWidget {
   final Map<String, dynamic> initial;
-  const Home({super.key, required this.initial});
+  const Home({
+    super.key,
+    required this.initial,
+    this.kit,
+    this.api,
+    this.drawerOpen = false,
+    this.languageOpen = false,
+  });
+
+  /// The account (app_kit): the avatar, the drawer's account rows and the deletion banner. The app's own one in a
+  /// build with Split accounts; tests and screenshots give theirs; none in a build without accounts.
+  final AppKit? kit;
+
+  /// The groups API; tests give their own.
+  final Api? api;
+
+  /// Opens with the drawer open, and its language buttons (the screenshots).
+  final bool drawerOpen, languageOpen;
+
   @override
   State<Home> createState() => _HomeState();
 }
 
 class _HomeState extends State<Home> {
   late Map<String, dynamic> data = widget.initial;
+  late final AppKit? kit = widget.kit ?? account.kit;
+  late final Api api = widget.api ?? Api();
+
+  /// Home's Scaffold, which holds the drawer.
+  final _shell = GlobalKey<ScaffoldState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _account();
+    if (widget.drawerOpen) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _shell.currentState?.openDrawer(),
+      );
+    }
+  }
+
+  /// The account as the server has it now: a deletion asked for (the banner), and the language this phone shows.
+  Future<void> _account() async {
+    final kit = this.kit;
+    if (kit == null) return;
+    try {
+      await kit.auth.me();
+      await kit.syncLanguage();
+    } catch (_) {
+      // offline or signed out meanwhile: the banner and the language wait for the next start
+    }
+  }
+
   Future<void> refresh() async {
     try {
-      final v = await Api().call('/state');
+      final v = await api.call('/state');
       if (mounted) setState(() => data = v);
     } catch (e) {
       if (mounted) message(context, e);
@@ -388,6 +555,73 @@ class _HomeState extends State<Home> {
     await refresh();
   }
 
+  Future<void> settings() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => Settings(profile: data['profile'])),
+    );
+    await refresh();
+  }
+
+  String get _nickname => '${data['profile']?['nickname'] ?? ''}';
+
+  /// The top bar: on the left the avatar (the drawer) and New group, each a 48 px target (the avatar 36 px, the icon
+  /// 26 px); the split paper name on the right; nothing in the middle.
+  static const _barHeight = 60.0, _logoHeight = 24.0, _logoWidth = 112.0;
+  static const _logoRight = 16.0, _logoGap = 12.0;
+
+  Widget _avatarButton() => SizedBox(
+    width: 48,
+    height: 48,
+    child: Tooltip(
+      message: tr('drawer.you'),
+      child: InkWell(
+        key: const Key('you-avatar'),
+        customBorder: const CircleBorder(),
+        onTap: () => _shell.currentState?.openDrawer(),
+        child: Center(
+          child: IgnorePointer(
+            child: kit == null
+                ? avatar(_nickname, size: 36)
+                : AccountAvatarButton(kit: kit!, size: 36),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// The name at the right of the top bar: drawn by Home over the bar and over the drawer's shade, so it stays where
+  /// it is and as bright when the drawer is open (the drawer ends before it). A tap on it closes the drawer.
+  Widget _logo(BuildContext c) => Positioned(
+    top: MediaQuery.paddingOf(c).top + (_barHeight - _logoHeight) / 2,
+    right: _logoRight,
+    child: Material(
+      type: MaterialType.transparency,
+      child: GestureDetector(
+      key: const Key('bar-logo'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _shell.currentState?.closeDrawer(),
+      child: SizedBox(
+        width: _logoWidth,
+        height: _logoHeight,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: Text(
+            'split paper',
+            style: TextStyle(
+              fontSize: 22,
+              height: 1,
+              fontWeight: FontWeight.w900,
+              color: Theme.of(c).colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    ),
+    ),
+  );
+
   @override
   Widget build(BuildContext c) {
     final groups = List<Map<String, dynamic>>.from(data['groups'])
@@ -399,60 +633,79 @@ class _HomeState extends State<Home> {
       totals[g['currency']] =
           (totals[g['currency']] ?? 0) + (g['balances'][me] as int);
     }
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 67,
-        backgroundColor: Theme.of(c).brightness == Brightness.light
-            ? const Color(0xfff5f5f5)
-            : const Color(0xff151515),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(82),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final kit = this.kit;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Scaffold(
+          key: _shell,
+          drawer: SplitDrawer(
+            kit: kit,
+            nickname: _nickname,
+            onSettings: settings,
+            languageOpen: widget.languageOpen,
+            // up to the name, with a small gap: the name is never under the drawer
+            width:
+                MediaQuery.sizeOf(c).width - _logoRight - _logoWidth - _logoGap,
+          ),
+          drawerEdgeDragWidth: 28,
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            centerTitle: false,
+            titleSpacing: 8,
+            toolbarHeight: _barHeight,
+            backgroundColor: Theme.of(c).brightness == Brightness.light
+                ? const Color(0xfff5f5f5)
+                : const Color(0xff151515),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (final e in totals.entries)
-                  Text(
-                    e.value == 0
-                        ? 'settled'
-                        : '${e.value < 0 ? 'You owe' : "You're owed"}\n${money(e.value.abs(), totals.length == 1 ? '' : e.key)}',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                _avatarButton(),
+                IconButton(
+                  key: const Key('new-group'),
+                  tooltip: tr('home.new_group'),
+                  iconSize: 26,
+                  onPressed: create,
+                  icon: const Icon(CupertinoIcons.plus),
+                ),
               ],
             ),
-          ),
-        ),
-        leading: IconButton(
-          icon: avatar(data['profile']['nickname'], size: 35),
-          onPressed: () async {
-            await Navigator.push(
-              c,
-              MaterialPageRoute(
-                builder: (_) => Settings(profile: data['profile']),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(82),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final e in totals.entries)
+                      Text(
+                        e.value == 0
+                            ? tr('home.settled')
+                            : '${e.value < 0 ? tr('home.you_owe') : tr('home.owed')}\n${money(e.value.abs(), totals.length == 1 ? '' : e.key)}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            );
-            await refresh();
-          },
-        ),
-        actions: [
-          if (groups.isNotEmpty)
-            IconButton(
-              icon: const Icon(CupertinoIcons.plus),
-              onPressed: create,
             ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: refresh,
-        child: groups.isEmpty
-            ? ListView(
-                children: [
-                  SizedBox(height: MediaQuery.sizeOf(c).height * .27),
+          ),
+          body: RefreshIndicator(
+            onRefresh: refresh,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // a deletion asked for: the date and Cancel deletion, while the 7 days run
+                if (kit != null)
+                  DeletionBanner(
+                    kit: kit,
+                    margin: const EdgeInsets.only(bottom: 14),
+                  ),
+                if (groups.isEmpty) ...[
+                  SizedBox(height: MediaQuery.sizeOf(c).height * .2),
                   Center(
                     child: IconButton(
                       iconSize: 65,
@@ -463,12 +716,8 @@ class _HomeState extends State<Home> {
                       onPressed: create,
                     ),
                   ),
-                  const Center(child: Text('Create your first group')),
-                ],
-              )
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
+                  Center(child: Text(tr('home.first_group'))),
+                ] else ...[
                   const SizedBox(height: 8),
                   GridView.builder(
                     shrinkWrap: true,
@@ -496,11 +745,14 @@ class _HomeState extends State<Home> {
                             ),
                           ),
                           Text(
-                            '${g['members'].length} users',
+                            trn('home.users', (g['members'] as List).length),
                             style: const TextStyle(fontSize: 17),
                           ),
                           Text(
-                            '${g['expenses'].length} payments',
+                            trn(
+                              'home.payments',
+                              (g['expenses'] as List).length,
+                            ),
                             style: const TextStyle(fontSize: 17),
                           ),
                           const SizedBox(height: 10),
@@ -524,8 +776,12 @@ class _HomeState extends State<Home> {
                     },
                   ),
                 ],
-              ),
-      ),
+              ],
+            ),
+          ),
+        ),
+        _logo(c),
+      ],
     );
   }
 }
@@ -552,14 +808,14 @@ class _CreateGroupState extends State<CreateGroup> {
     appBar: AppBar(
       automaticallyImplyLeading: false,
       centerTitle: true,
-      title: const Text(
-        'new group',
+      title: Text(
+        tr('group.new_title'),
         style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c),
-          child: const Text('Cancel'),
+          child: Text(tr('common.cancel')),
         ),
       ],
     ),
@@ -603,8 +859,8 @@ class _CreateGroupState extends State<CreateGroup> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 35),
-                  const Text(
-                    'What is the group name?',
+                  Text(
+                    tr('group.name_question'),
                     style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 16),
@@ -645,7 +901,7 @@ class _CreateGroupState extends State<CreateGroup> {
                               if (mounted) setState(() => busy = false);
                             }
                           },
-                    child: const Text('Create'),
+                    child: Text(tr('common.create')),
                   ),
                 ],
               ),
@@ -756,7 +1012,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     try {
       if (step == 0 && name.text.trim().isEmpty) return;
       if (step == 1 && total <= 0) {
-        message(context, 'Enter an amount greater than zero.');
+        message(context, tr('expense.amount_zero'));
         return;
       }
       if (step == 1 && !validSplit) {
@@ -839,17 +1095,17 @@ class _ExpenseFormState extends State<ExpenseForm> {
             setState(() => step--);
           }
         },
-        child: const Text('Back', style: TextStyle(color: Colors.grey)),
+        child: Text(tr('common.back'), style: const TextStyle(color: Colors.grey)),
       ),
       title: Text(
-        step == 3 ? 'split review' : 'split bill',
+        step == 3 ? tr('expense.review') : tr('expense.title'),
         style: const TextStyle(fontSize: 17),
       ),
       centerTitle: true,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c),
-          child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          child: Text(tr('common.cancel'), style: const TextStyle(color: Colors.grey)),
         ),
       ],
     ),
@@ -860,17 +1116,15 @@ class _ExpenseFormState extends State<ExpenseForm> {
                 const Spacer(),
                 heading(
                   step == 0
-                      ? const Text('What is this for?')
+                      ? Text(tr('expense.what_for'))
                       : Text.rich(
                           TextSpan(
-                            children: [
-                              const TextSpan(text: 'How much was\n'),
-                              TextSpan(
-                                text: name.text.trim(),
-                                style: const TextStyle(color: splitPurple),
-                              ),
-                              const TextSpan(text: '?'),
-                            ],
+                            children: trSpans(
+                              'expense.how_much',
+                              'name',
+                              name.text.trim(),
+                              style: const TextStyle(color: splitPurple),
+                            ),
                           ),
                         ),
                 ),
@@ -891,7 +1145,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                     ),
                     decoration: InputDecoration(
                       filled: false,
-                      hintText: step == 0 ? "ex.'Groceries'" : '0',
+                      hintText: step == 0 ? tr('expense.hint') : '0',
                       border: step == 0
                           ? const UnderlineInputBorder()
                           : InputBorder.none,
@@ -924,7 +1178,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   ),
                 ),
                 action(
-                  'Continue',
+                  tr('common.continue'),
                   (step == 0
                           ? name.text.trim().isNotEmpty
                           : amount.text.isNotEmpty)
@@ -942,14 +1196,12 @@ class _ExpenseFormState extends State<ExpenseForm> {
                       child: heading(
                         Text.rich(
                           TextSpan(
-                            children: [
-                              const TextSpan(text: 'Splitting '),
-                              TextSpan(
-                                text: amount.text,
-                                style: const TextStyle(color: splitPurple),
-                              ),
-                              const TextSpan(text: '\nwith'),
-                            ],
+                            children: trSpans(
+                              'expense.splitting',
+                              'amount',
+                              amount.text,
+                              style: const TextStyle(color: splitPurple),
+                            ),
                           ),
                         ),
                       ),
@@ -1104,7 +1356,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   ),
                 ),
                 action(
-                  'Split with ${selected.isEmpty ? '' : selected.length}',
+                  selected.isEmpty
+                      ? tr('expense.split')
+                      : tr('expense.split_with', {'n': selected.length}),
                   validSplit ? next : null,
                 ),
               ],
@@ -1140,7 +1394,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   ),
                 ),
                 action(
-                  busy ? 'Saving…' : 'Confirm',
+                  busy ? tr('common.saving') : tr('common.confirm'),
                   busy || payer == null ? null : save,
                 ),
               ],
@@ -1251,10 +1505,10 @@ class _GroupSettingsState extends State<GroupSettings> {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => NameEditor(
-          title: 'new user',
-          prompt: 'Throw his nickname',
-          hint: "ex. 'John'",
-          action: 'Create',
+          title: tr('member.new_title'),
+          prompt: tr('member.prompt'),
+          hint: tr('member.hint'),
+          action: tr('common.create'),
           save: (value) async {
             await Api().call('/groups/${group['id']}/members', {'name': value});
           },
@@ -1278,16 +1532,16 @@ class _GroupSettingsState extends State<GroupSettings> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Align(
+              Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Delete Group',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  tr('group.delete'),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Text('This will delete group for all users involved'),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text(tr('group.delete_text')),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -1297,11 +1551,11 @@ class _GroupSettingsState extends State<GroupSettings> {
                   ),
                 ),
                 onPressed: () => Navigator.pop(c, true),
-                child: const Text('Delete group'),
+                child: Text(tr('group.delete')),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(c, false),
-                child: const Text('Cancel'),
+                child: Text(tr('common.cancel')),
               ),
             ],
           ),
@@ -1321,7 +1575,7 @@ class _GroupSettingsState extends State<GroupSettings> {
   Widget build(BuildContext c) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
-        tooltip: 'Back',
+        tooltip: tr('common.back'),
         icon: const Icon(CupertinoIcons.chevron_left),
         onPressed: () => Navigator.pop(c),
       ),
@@ -1340,12 +1594,12 @@ class _GroupSettingsState extends State<GroupSettings> {
       children: [
         Align(
           alignment: Alignment.centerRight,
-          child: Text("${group['expenses'].length} payments"),
+          child: Text(trn('home.payments', (group['expenses'] as List).length)),
         ),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerRight,
-          child: Text("${group['members'].length} users"),
+          child: Text(trn('home.users', (group['members'] as List).length)),
         ),
         const SizedBox(height: 16),
         Center(
@@ -1366,8 +1620,8 @@ class _GroupSettingsState extends State<GroupSettings> {
                 c,
                 MaterialPageRoute(
                   builder: (_) => NameEditor(
-                    title: 'Group name',
-                    prompt: 'What is the group name?',
+                    title: tr('group.name_title'),
+                    prompt: tr('group.name_question'),
                     initial: group['name'],
                     save: (value) async {
                       await Api().call('/groups/${group['id']}/settings', {
@@ -1395,9 +1649,9 @@ class _GroupSettingsState extends State<GroupSettings> {
         const SizedBox(height: 16),
         _settingsCard(c, [
           ListTile(
-            title: const Text('Push notifications'),
+            title: Text(tr('settings.push')),
             trailing: const Icon(CupertinoIcons.chevron_right, size: 16),
-            onTap: () => showNotConnected(c, 'Push notifications'),
+            onTap: () => showNotConnected(c, tr('settings.push')),
           ),
         ]),
         const SizedBox(height: 40),
@@ -1405,24 +1659,28 @@ class _GroupSettingsState extends State<GroupSettings> {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: () => showNotConnected(c, 'Invitations'),
+                onPressed: () => showNotConnected(
+                  c,
+                  tr('group.invitations'),
+                  tr('group.invitations_soon'),
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Theme.of(c).colorScheme.onSurface,
                   minimumSize: const Size(0, 42),
                   side: const BorderSide(color: Colors.grey),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      'Invite',
-                      style: TextStyle(
+                      tr('group.invite'),
+                      style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(width: 5),
-                    Icon(CupertinoIcons.paperplane, size: 17),
+                    const SizedBox(width: 5),
+                    const Icon(CupertinoIcons.paperplane, size: 17),
                   ],
                 ),
               ),
@@ -1436,18 +1694,18 @@ class _GroupSettingsState extends State<GroupSettings> {
                   minimumSize: const Size(0, 42),
                   side: const BorderSide(color: Colors.grey),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      'Create',
-                      style: TextStyle(
+                      tr('common.create'),
+                      style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(width: 5),
-                    Icon(CupertinoIcons.plus, size: 17),
+                    const SizedBox(width: 5),
+                    const Icon(CupertinoIcons.plus, size: 17),
                   ],
                 ),
               ),
@@ -1471,9 +1729,9 @@ class _GroupSettingsState extends State<GroupSettings> {
                 ),
               ),
               onPressed: remove,
-              child: const Text(
-                'Delete group',
-                style: TextStyle(color: Colors.red, fontSize: 13),
+              child: Text(
+                tr('group.delete'),
+                style: const TextStyle(color: Colors.red, fontSize: 13),
               ),
             ),
           ),
@@ -1483,7 +1741,10 @@ class _GroupSettingsState extends State<GroupSettings> {
 }
 
 class NameEditor extends StatefulWidget {
-  final String title, prompt, hint, initial, action;
+  final String title, prompt, hint, initial;
+
+  /// The button's word (Save when not given).
+  final String? action;
   final Future<void> Function(String) save;
   const NameEditor({
     super.key,
@@ -1492,7 +1753,7 @@ class NameEditor extends StatefulWidget {
     required this.save,
     this.hint = '',
     this.initial = '',
-    this.action = 'Save',
+    this.action,
   });
   @override
   State<NameEditor> createState() => _NameEditorState();
@@ -1519,7 +1780,7 @@ class _NameEditorState extends State<NameEditor> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c),
-          child: const Text('Cancel'),
+          child: Text(tr('common.cancel')),
         ),
       ],
     ),
@@ -1593,7 +1854,11 @@ class _NameEditorState extends State<NameEditor> {
                           if (mounted) setState(() => busy = false);
                         }
                       },
-                child: Text(busy ? 'Saving…' : widget.action),
+                child: Text(
+                  busy
+                      ? tr('common.saving')
+                      : widget.action ?? tr('common.save'),
+                ),
               ),
             ),
           ),
@@ -1610,20 +1875,20 @@ Widget _settingsCard(BuildContext c, List<Widget> rows) => Container(
   ),
   child: Column(children: rows),
 );
-void showNotConnected(BuildContext c, String feature) => showDialog<void>(
-  context: c,
-  builder: (d) => AlertDialog(
-    title: Text(feature),
-    content: Text(
-      feature == 'Invitations'
-          ? 'Group invitations are not available yet. You can add a participant using Create.'
-          : 'This feature is not available yet.',
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK')),
-    ],
-  ),
-);
+void showNotConnected(BuildContext c, String feature, [String? text]) =>
+    showDialog<void>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: Text(feature),
+        content: Text(text ?? tr('soon.generic')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: Text(tr('common.ok')),
+          ),
+        ],
+      ),
+    );
 
 class Settings extends StatefulWidget {
   final Map profile;
@@ -1638,11 +1903,14 @@ class _SettingsState extends State<Settings> {
   Widget build(BuildContext c) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
+        tooltip: tr('common.back'),
         icon: const Icon(CupertinoIcons.chevron_left),
         onPressed: () => Navigator.pop(c),
       ),
+      title: Text(tr('nav.settings')),
     ),
     body: ListView(
+      key: const Key('settings-page'),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       children: [
         Row(
@@ -1654,8 +1922,8 @@ class _SettingsState extends State<Settings> {
                     c,
                     MaterialPageRoute(
                       builder: (_) => NameEditor(
-                        title: 'Nickname',
-                        prompt: 'Your nickname',
+                        title: tr('settings.nickname'),
+                        prompt: tr('settings.your_nickname'),
                         initial: nickname,
                         save: (value) async {
                           await Api().call('/profile', {'nickname': value});
@@ -1677,43 +1945,41 @@ class _SettingsState extends State<Settings> {
             avatar(nickname, size: 55),
           ],
         ),
-        for (final section in [
-          'Notifications',
-          'Appearance',
-          'Make it better',
-        ]) ...[
+        for (final section in ['notifications', 'appearance', 'better']) ...[
           Padding(
             padding: const EdgeInsets.only(top: 20, bottom: 8),
             child: Text(
-              section,
+              tr('settings.$section'),
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
           ),
           _settingsCard(
             c,
-            section == 'Notifications'
+            section == 'notifications'
                 ? [
                     ListTile(
-                      title: const Text('Push notifications'),
+                      key: const Key('settings-push'),
+                      title: Text(tr('settings.push')),
                       trailing: const Icon(
                         CupertinoIcons.chevron_right,
                         size: 16,
                       ),
-                      onTap: () => showNotConnected(c, 'Push notifications'),
+                      onTap: () => showNotConnected(c, tr('settings.push')),
                     ),
                     ListTile(
-                      title: const Text('Email notifications'),
+                      title: Text(tr('settings.email')),
                       trailing: const Icon(
                         CupertinoIcons.chevron_right,
                         size: 16,
                       ),
-                      onTap: () => showNotConnected(c, 'Email notifications'),
+                      onTap: () => showNotConnected(c, tr('settings.email')),
                     ),
                   ]
-                : section == 'Appearance'
+                : section == 'appearance'
                 ? [
                     ListTile(
-                      title: const Text('Theme'),
+                      key: const Key('settings-theme'),
+                      title: Text(tr('settings.theme')),
                       trailing: const Icon(
                         CupertinoIcons.chevron_right,
                         size: 16,
@@ -1727,11 +1993,7 @@ class _SettingsState extends State<Settings> {
                               for (final mode in ThemeMode.values)
                                 ListTile(
                                   title: Text(
-                                    mode == ThemeMode.system
-                                        ? 'System'
-                                        : mode == ThemeMode.light
-                                        ? 'Light'
-                                        : 'Dark',
+                                    tr('theme.${mode.name}'),
                                   ),
                                   trailing: appearance.value == mode
                                       ? const Icon(CupertinoIcons.check_mark)
@@ -1749,47 +2011,16 @@ class _SettingsState extends State<Settings> {
                   ]
                 : [
                     ListTile(
-                      title: const Text('Report a problem'),
+                      title: Text(tr('settings.report')),
                       trailing: const Icon(
                         CupertinoIcons.chevron_right,
                         size: 16,
                       ),
-                      onTap: () => showNotConnected(c, 'Report a problem'),
+                      onTap: () => showNotConnected(c, tr('settings.report')),
                     ),
                   ],
           ),
         ],
-        const SizedBox(height: 20),
-        _settingsCard(c, [
-          ListTile(
-            title: const Text('Log Out'),
-            onTap: () async {
-              final yes = await showDialog<bool>(
-                context: c,
-                builder: (d) => AlertDialog(
-                  title: const Text('Log Out'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(d, false),
-                      child: const Text('Cancel'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(d, true),
-                      child: const Text('Log Out'),
-                    ),
-                  ],
-                ),
-              );
-              if (yes != true) return;
-              try {
-                if (useApplicationIdentity) await identity.logout();
-                if (c.mounted) Navigator.popUntil(c, (r) => r.isFirst);
-              } catch (e) {
-                if (c.mounted) message(c, e);
-              }
-            },
-          ),
-        ]),
       ],
     ),
   );
