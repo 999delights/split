@@ -47,7 +47,7 @@ try {
     Invoke-Checked $python @('-m', 'pip', 'install', '-r', 'services\identity\requirements.txt', '-r', 'infra\db\requirements.txt')
     # Configuration-only validation precedes any database mutation.
     Invoke-Checked $python @('-m', 'services.identity.deployment_check', '--env-file', $identity, '--database-file', $database)
-    Invoke-Checked $python @('-m', 'unittest', 'services.identity.test_identity', 'services.identity.test_http', 'services.identity.test_provider', 'services.identity.test_provision', 'services.backend.test_mysql_app', '-q')
+    Invoke-Checked $python @('-m', 'unittest', 'services.identity.test_runtime', 'services.identity.test_deployment_check', 'services.backend.test_mysql_app', '-q')
     Invoke-Checked $python @('infra\db\db.py', 'db:status', '--env-file', $database)
     if ($BindRecoveredMembers -and -not $ApplyMigrations) { throw 'Binding repair requires migration mode' }
     if ($ApplyMigrations) {

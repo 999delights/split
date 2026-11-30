@@ -1,13 +1,13 @@
 """Validate development configuration without connecting or changing a database."""
 import argparse
 from dotenv import dotenv_values
-from .runtime import load_config
+from .runtime import load_identity
 
 
 def check(env_file, database_file):
     if dotenv_values(env_file).get('APP_ENV') != 'development':
         raise ValueError('Only development deployment is allowed')
-    identity = load_config('split', env_file, database_file)
+    identity = load_identity(env_file, database_file)
     identity.engine.dispose()
 
 

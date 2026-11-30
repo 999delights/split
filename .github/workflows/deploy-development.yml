@@ -5,6 +5,7 @@ on:
     paths:
       - services/backend/**
       - services/identity/**
+      - vendor/**
       - infra/db/**
       - infra/windows/**
       - infra/pm2/**
