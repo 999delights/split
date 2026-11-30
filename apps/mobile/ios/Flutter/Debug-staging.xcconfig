@@ -1,0 +1,6 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug-staging.xcconfig"
+#include "Generated.xcconfig"
+// Google sign-in: the DEV public client until Split STAGING has its own (an iOS client is bound to its bundle id)
+#include "GoogleDevPublic.xcconfig"
+// the home-screen icon of this flavor (dev: DEV band, staging: STG band, prod: the plain one)
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-Staging
