@@ -1,17 +1,23 @@
-# Product identity and Admin integration
+# Split identity (app_kit 0.2.1)
 
-Current DEV integration and exact Admin contract: [ACCOUNT-ADMIN-V1](../../docs/ACCOUNT-ADMIN-V1.md).
+The accounts, sessions, Google/Apple sign-in, account emails, account deletion and the Admin contract are
+app_kit's, vendored as `vendor/app_kit` (pinned, checksum-verified: `python infra/scripts/check_vendor.py
+vendor/app_kit --version 0.2.1`; never edited here: fix the kit, bump its version, re-vendor with its
+`tools/vendor.py <this repo> --only python`). Contract and routes: the kit's `docs/README.md` and `docs/HOOKS.md`.
 
-Google/Apple token verification, email verification/reset, rotating sessions, device
-metadata and explicit same-account linking are implemented with the product MySQL
-schema. The Admin contract provides sanitized account/session/mail views and a
-versioned template editor used by the SMTP worker. All configuration secrets remain
-external on Windows. Provider consent and real email delivery require their separate
-end-to-end verification; code and migration tests are not proof of successful delivery.
+What is Split's own:
 
-Old provider sessions and product data are preserved. The four products have separate
-accounts and databases; no silent cross-provider or cross-product email merge.
+| File | What |
+|---|---|
+| `product.py` | `PRODUCT`: the Split Paper brand and email wording, the six languages, `google_dev_audience='single'`, no notifications, `delete_user_data` (Split's rows of a purged account) and `app_factory` (Split's app) |
+| `runtime.py` | `python -m services.identity.runtime [--product split] --env-file ... --database-file ... --port ... [--check]`: the kit's runtime with the mail worker and the hourly account purge |
+| `../backend/mysql_app.py` | Split's Flask app: the kit's `/api/auth` and `/api/admin/v1/split` blueprints, the expense API `/api/v1/*`, `/health` |
+| `deployment_check.py`, `provision.py` | development configuration check; the kit's provisioning with Split's product |
+| `testing.py` | the SQLite test database built from Split's own migrations |
+| `test_runtime.py`, `test_mysql.py` | Split's wiring; the upgrade of a live-shaped Split database on MySQL 8 |
 
-Run unit tests with `python -m unittest discover -s services/identity -t . -p 'test_*.py'`.
-The database-checks workflow separately tests fresh/repeated migrations in disposable
-MySQL before the existing Windows DEV deployment workflow can run.
+Env file keys are unchanged (`split.identity.env.example`). Old Fernet email keys keep working (ring id `k0`).
+
+Run unit tests with `python -m unittest services.identity.test_runtime services.identity.test_deployment_check
+services.backend.test_mysql_app`. The database-checks workflow also runs `services.identity.test_mysql` against a
+fresh MySQL 8.

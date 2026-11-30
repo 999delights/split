@@ -1,12 +1,21 @@
-"""Table-based email HTML with inline fallbacks; no remote resources or scripts."""
+"""Table-based email HTML with inline fallbacks; no remote resources or scripts.
+
+The look comes from the app's Brand (app_kit.config.Brand); four layouts share one structure."""
 from html import escape
 
 
 def render_html(brand, *, title, body, preheader, label, action_url, action_label,
-                security_note, environment, year):
-    b = brand
-    esc = lambda value: escape(str(value), quote=True)
-    p = {key: esc(value) for key, value in b.items() if key != 'templates'}
+                security_note, environment, year,
+                kind_line='Account email', reason=None, lang='en'):
+    """One email as HTML in one language (lang: the html lang and the kit's fixed words). kind_line and reason
+    change the small footer (e.g. for notification emails)."""
+    from .locales import words
+    b = brand.palette()
+
+    def esc(value):
+        return escape(str(value), quote=True)
+
+    p = {key: esc(value) for key, value in b.items()}
     paragraphs = ''.join(
         '<p style="margin:0 0 20px;font-size:16px;line-height:26px;word-break:break-word;overflow-wrap:anywhere;">'
         + esc(part).replace('\n', '<br>') + '</p>' for part in body.split('\n\n')
@@ -26,8 +35,7 @@ def render_html(brand, *, title, body, preheader, label, action_url, action_labe
                     'cellpadding="0" cellspacing="0"><tr><td width="56" height="56" align="center" '
                     'bgcolor="' + p['accent'] + '" style="border-radius:50%;color:' + p['button_ink'] + ';font-size:25px;">'
                     '<span aria-hidden="true">&#9654;</span></td><td style="padding-left:14px;font-size:11px;'
-                    'letter-spacing:2px;color:' + p['muted'] + ';">YOUR MEDIA<br><span style="line-height:24px;">YOUR SPACE</span>'
-                    '</td></tr></table></td></tr>')
+                    'letter-spacing:2px;color:' + p['muted'] + ';">' + p['eyebrow'] + '</td></tr></table></td></tr>')
     elif b['layout'] == 'matchday':
         mark_style += 'font-size:44px;letter-spacing:4px;font-style:italic;'
         ornament = ('<tr><td style="padding:0 36px 26px;"><table role="presentation" width="100%" '
@@ -48,7 +56,7 @@ def render_html(brand, *, title, body, preheader, label, action_url, action_labe
                   'font-size:16px;font-weight:bold;text-decoration:none;color:' + p['button_ink'] + ';">'
                   + esc(action_label) + '</a></td></tr></table>'
                   '<p style="margin:20px 0 8px;font-size:12px;line-height:20px;color:' + p['muted'] + ';">'
-                  'If the button does not work, copy and paste this link:</p>'
+                  + esc(words(lang)['copy_link']) + '</p>'
                   '<p style="margin:0;font-size:12px;line-height:20px;word-break:break-all;overflow-wrap:anywhere;word-wrap:break-word;">'
                   '<a href="' + esc(action_url) + '" style="color:' + p['ink'] + ';text-decoration:underline;'
                   'word-break:break-all;overflow-wrap:anywhere;word-wrap:break-word;">'
@@ -56,7 +64,7 @@ def render_html(brand, *, title, body, preheader, label, action_url, action_labe
     env = '' if environment == 'production' else ('<span style="font-size:10px;letter-spacing:1px;">'
                                                   + esc(environment.upper()) + ' &nbsp; / &nbsp; </span>')
     return f'''<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="{esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="x-apple-disable-message-reformatting"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
 <title>{esc(title)}</title><style>
 body,table,td,a {{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}}
@@ -81,6 +89,6 @@ a[x-apple-data-detectors] {{color:inherit!important;text-decoration:none!importa
 <tr><td class="pad" style="padding:0 36px 30px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid {p['line']};padding-top:18px;font-size:12px;line-height:20px;color:{p['muted']};">{esc(security_note)}</td></tr></table></td></tr>
 <tr><td class="pad" style="padding:20px 36px;border-top:1px solid {p['line']};font-size:12px;line-height:20px;color:{p['muted']};">{p['footer']}</td></tr>
 </table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;"><tr><td align="center" style="padding:20px 24px 0;font-size:11px;line-height:18px;color:{p['muted']};">{p['name']} · Account email · {esc(year)}<br><a href="mailto:{p['contact_email']}" style="color:{p['muted']};text-decoration:underline;word-break:break-all;">{p['contact_email']}</a><br>You received this email about your {p['name']} account. {p['name']} will never ask for your password by email.</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;"><tr><td align="center" style="padding:20px 24px 0;font-size:11px;line-height:18px;color:{p['muted']};">{p['name']} · {esc(kind_line)} · {esc(year)}<br><a href="mailto:{p['contact_email']}" style="color:{p['muted']};text-decoration:underline;word-break:break-all;">{p['contact_email']}</a><br>{esc(reason) if reason else 'You received this email about your ' + p['name'] + ' account. ' + p['name'] + ' will never ask for your password by email.'}</td></tr></table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table></body></html>'''

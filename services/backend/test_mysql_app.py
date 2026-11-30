@@ -1,28 +1,20 @@
 """Domain authorization and balances using a disposable database."""
-import re
 import unittest
 from unittest.mock import patch
 from sqlalchemy.exc import OperationalError
-from pathlib import Path
 from sqlalchemy import text
-from services.identity import test_identity
+from services.identity import testing
 from .mysql_app import create_app
 
 class DomainTest(unittest.TestCase):
  def setUp(self):
-  self.fixture=test_identity.IdentityTest();self.fixture.setUp()
+  # Split's migrations 001-006 on SQLite (services/identity/testing.py), the Split identity on them
+  self.fixture=testing.IdentityFixture();self.fixture.setUp()
   self.identity=self.fixture.identity
-  with self.identity.engine.begin() as c:
-   sql=(Path(__file__).resolve().parents[2]/'infra/db/migrations/002_split_domain.sql').read_text()
-   for statement in sql.split(';'):
-    if not statement.strip():continue
-    statement=re.sub(r'\) ENGINE=.*',')',statement,flags=re.S).replace('CURRENT_TIMESTAMP(6)','CURRENT_TIMESTAMP')
-    c.execute(text(statement))
-   c.execute(text('ALTER TABLE split_group_users ADD COLUMN member_id VARCHAR(191)'))
   self.client=create_app(self.identity).test_client()
   session=self.fixture.verified();self.owner=session['user']['id']
   self.headers={'Authorization':'Bearer '+session['access_token']}
-  other=self.identity.social('google','other',None,'test','ip')
+  other=self.identity.social('google','other',None,'test','127.0.0.1')
   self.other_headers={'Authorization':'Bearer '+other['access_token']}
  def test_health_checks_database(self):
   self.assertEqual(self.client.get('/health').status_code,200)
@@ -97,3 +89,10 @@ class DomainTest(unittest.TestCase):
   with self.identity.engine.connect() as c:
    for table in ['split_groups','split_group_users','split_members','split_expenses','split_shares']:
     self.assertEqual(c.execute(text('SELECT COUNT(*) FROM '+table)).scalar(),0)
+
+ def test_request_limits_auth_on_kit_terms_domain_small(self):
+  big={'name':'x'*40000}
+  self.assertEqual(self.client.post('/api/v1/groups',json=big,headers=self.headers).status_code,413)
+  # the kit's routes take up to 1 MB: a 40 KB body reaches the route (and is refused for its content, not its size)
+  self.assertEqual(self.client.post('/api/auth/login',json={'email':'user@example.com','password':'x'*40000}).status_code,401)
+  self.assertEqual(self.client.post('/api/auth/login',data='x'*(1024*1024+1),content_type='application/json').status_code,413)

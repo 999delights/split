@@ -1,12 +1,20 @@
-"""Authenticated Split API over MySQL. Reuses the v0 expense calculation rules."""
+"""Authenticated Split API over MySQL. Reuses the v0 expense calculation rules.
+
+The accounts are app_kit's (vendor/app_kit): its /api/auth and Admin contract blueprints are mounted here, next to
+the expense API at /api/v1 and the database-aware /health.
+"""
 import re
 import os
 from flask import Flask,request,jsonify
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from services.identity.core import AuthError
-from services.identity.http_api import blueprint
+from vendor.app_kit.identity.admin_api import blueprint as admin_blueprint
+from vendor.app_kit.identity.errors import AuthError
+from vendor.app_kit.identity.http_api import blueprint
+from vendor.app_kit.web import MAX_BODY
 from .server import snapshot,mutate
+
+DOMAIN_BODY=32768  # the expense API keeps its small request limit; the kit's routes take up to MAX_BODY
 
 TABLES=('groups','members','expenses','shares','settlements','group_legacy_metadata')
 COLUMNS={'groups':'id,name,icon,currency','members':'id,group_id,name','expenses':'id,group_id,name,amount,payer,created',
@@ -47,10 +55,12 @@ class ScopedConnection:
 
 
 def create_app(identity):
- app=Flask(__name__);app.config['MAX_CONTENT_LENGTH']=32768
+ app=Flask(__name__);app.config['MAX_CONTENT_LENGTH']=MAX_BODY
+ # Split mounts no notifications: no /api/notifications, no unsubscribe route
  app.register_blueprint(blueprint(identity),url_prefix='/api/auth')
- from services.identity.admin_api import blueprint as admin_blueprint
- app.register_blueprint(admin_blueprint(identity),url_prefix='/api/admin/v1/split')
+ app.register_blueprint(admin_blueprint(identity),url_prefix=identity.product.admin_url_prefix())
+ @app.errorhandler(413)
+ def too_large(_):return jsonify(error='request_too_large'),413
  @app.errorhandler(AuthError)
  def auth_error(e):return jsonify(error=e.code),e.status
  @app.errorhandler(ValueError)
@@ -65,6 +75,7 @@ def create_app(identity):
   return {'status':'ok','mode':'mysql-identity','commit':os.environ.get('SPLIT_RELEASE_COMMIT')}
  @app.route('/api/v1/<path:path>',methods=['GET','POST'])
  def api(path):
+  if request.content_length and request.content_length>DOMAIN_BODY:return jsonify(error='request_too_large'),413
   header=request.headers.get('Authorization','')
   user=identity.authenticate(header[7:] if header.startswith('Bearer ') else '')
   with identity.engine.begin() as c:

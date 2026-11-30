@@ -55,7 +55,7 @@ created/changed to produce screenshots. Domain write tests use disposable data.
 From the repository root:
 
 ```sh
-python -m unittest services.identity.test_identity services.identity.test_http services.identity.test_provider services.identity.test_provision services.identity.test_deployment_check services.backend.test_mysql_app -q
+python -m unittest services.identity.test_runtime services.identity.test_deployment_check services.backend.test_mysql_app -q
 cd apps/mobile
 flutter test
 flutter analyze --no-pub
