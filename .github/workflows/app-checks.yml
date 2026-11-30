@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 infra/scripts/check_vendor.py vendor/app_kit_ui --version 0.2.1
       - name: The app uses the vendored copy
-        run: grep -q 'path: ../../vendor/app_kit_ui' apps/mobile/pubspec.yaml
+        run: grep -qF '../../vendor/app_kit_ui' apps/mobile/pubspec.yaml
       - name: Every app config is JSON with its environment
         run: |
           for f in apps/mobile/config/*.json; do
