@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import '../lib/identity/app_auth.dart';
+import 'package:app_kit_ui/app_kit_ui.dart';
 
 final testDevice = <String, dynamic>{
   'id': 'a1b2c3d4-1111-4222-8333-123456789abc',
@@ -14,6 +14,11 @@ final testDevice = <String, dynamic>{
 };
 
 void main() {
+  test('The phone stays signed in across the update: the same keys as the app used before', () {
+    final auth = AppAuth(product: 'split', baseUrl: 'https://split-api.dddcreate.com');
+    expect(auth.key, 'split.auth.v2.https://split-api.dddcreate.com');
+    auth.dispose();
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test(
@@ -39,13 +44,13 @@ void main() {
           );
         }),
       );
-      await auth.storage.write(key: auth.key, value: 'original');
+      await auth.store.write(auth.key, 'original');
       expect(await Future.wait([auth.accessToken(), auth.accessToken()]), [
         'access',
         'access',
       ]);
       expect(calls, 1);
-      expect(await auth.storage.read(key: auth.key), 'rotated');
+      expect(await auth.store.read(auth.key), 'rotated');
       auth.dispose();
     },
   );
@@ -60,9 +65,9 @@ void main() {
           (_) async => http.Response('{"error":"invalid_session"}', 401),
         ),
       );
-      await auth.storage.write(key: auth.key, value: 'expired');
+      await auth.store.write(auth.key, 'expired');
       expect(await auth.accessToken(), isNull);
-      expect(await auth.storage.read(key: auth.key), isNull);
+      expect(await auth.store.read(auth.key), isNull);
       auth.dispose();
       final offline = AppAuth(
         deviceProvider: () async => testDevice,
@@ -70,12 +75,12 @@ void main() {
         baseUrl: 'https://identity.example.test',
         client: MockClient((_) async => throw http.ClientException('offline')),
       );
-      await offline.storage.write(key: offline.key, value: 'keep');
+      await offline.store.write(offline.key, 'keep');
       await expectLater(
         offline.accessToken(),
         throwsA(isA<http.ClientException>()),
       );
-      expect(await offline.storage.read(key: offline.key), 'keep');
+      expect(await offline.store.read(offline.key), 'keep');
       offline.dispose();
     },
   );
@@ -92,7 +97,7 @@ void main() {
         throwsFormatException,
       );
       expect(auth.session, isNull);
-      expect(await auth.storage.read(key: auth.key), isNull);
+      expect(await auth.store.read(auth.key), isNull);
       auth.dispose();
     },
   );
@@ -137,7 +142,7 @@ void main() {
       expect(await restarted.accessToken(), 'access');
       await restarted.logout();
       expect(requests, ['/api/auth/refresh', '/api/auth/logout']);
-      expect(await restarted.storage.read(key: restarted.key), isNull);
+      expect(await restarted.store.read(restarted.key), isNull);
       expect(restarted.session, isNull);
       restarted.dispose();
     },

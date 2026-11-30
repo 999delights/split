@@ -1,4 +1,6 @@
 {
+  "_comment": "DEV runs on split-api.dddcreate.com today; its target host is https://dev-split-api.dddcreate.com once that exists (env unification).",
+  "APP_ENV": "development",
   "APP_AUTH_V2": "true",
   "SPLIT_API_BASE_URL": "https://split-api.dddcreate.com",
   "AUTH_GOOGLE_SERVER_CLIENT_ID": "878263733237-811vt1hhthe6g1ng8q9igpmclalp5a4a.apps.googleusercontent.com",
