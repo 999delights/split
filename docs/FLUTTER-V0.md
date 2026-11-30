@@ -2,8 +2,7 @@
 
 The original `split/Views/` sources and the installed Swift app are the reference.
 The Flutter client uses the authenticated Windows MySQL backend in DEV. It does
-not open Firebase or the recovered SQLite export. See `WINDOWS-DEV.md` and
-`WINDOWS-DEV-DEPLOY.md` for identity and deployment configuration.
+not open Firebase or the recovered SQLite export. See `ENVIRONMENTS.md` for identity and deployment configuration.
 
 ## Screen and behavior coverage
 

@@ -9,7 +9,7 @@ cross-product email merge, domain import, legacy deletion, or Admin repository c
 | STATZ | dev_statz_db | https://statz-api.dddcreate.com | /api/admin/v1/statz | 008_account_admin_contract |
 | Bliss | dev_bliss_db | https://bliss-api.dddcreate.com | /api/admin/v1/bliss | 007_account_admin_contract |
 | Sixth | dev_sixth_db | https://sixth.dddcreate.com | /api/admin/v1/sixth | 002_account_admin_contract |
-| Split | dev_split_db | https://split-api.dddcreate.com | /api/admin/v1/split | 004_account_admin_contract |
+| Split | dev_split_db | https://dev-split-api.dddcreate.com | /api/admin/v1/split | 004_account_admin_contract |
 
 ## Windows / Admin authentication
 
