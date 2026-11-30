@@ -57,7 +57,8 @@ fi
 "$PYTHON" -m unittest services.identity.test_runtime services.identity.test_deployment_check services.backend.test_mysql_app tests.test_backend -v
 
 # Only this environment's configuration: never another environment's database or keys.
-"$PYTHON" -m services.identity.deployment_check --environment "$ENVIRONMENT" --env-file "$IDENTITY_CONFIG" --database-file "$DB_CONFIG"
+# The kit checks the mail settings too, so the check gets the environment's SMTP file.
+$WITH_ENV "$SMTP_ENV" -- "$PYTHON" -m services.identity.deployment_check --environment "$ENVIRONMENT" --env-file "$IDENTITY_CONFIG" --database-file "$DB_CONFIG"
 "$PYTHON" infra/db/db.py db:migrate --env-file "$DB_CONFIG"
 "$PYTHON" infra/db/db.py db:validate --env-file "$DB_CONFIG"
 $WITH_ENV "$SMTP_ENV" -- "$PYTHON" -m services.identity.runtime --product split --env-file "$IDENTITY_CONFIG" --database-file "$DB_CONFIG" --port "$PORT" --check
