@@ -17,6 +17,7 @@ class AppKitPalette {
     required this.amber,
     this.line,
     this.radius = 20,
+    this.brightness = Brightness.dark,
   });
 
   /// The screen behind everything.
@@ -55,11 +56,14 @@ class AppKitPalette {
   /// Corner radius of cards.
   final double radius;
 
+  /// Light or dark: the system bars, the keyboard and Material's own defaults follow it (0.2.2; dark before).
+  final Brightness brightness;
+
   BorderRadius get corners => BorderRadius.circular(radius);
 
   /// The Material theme the package's screens and sheets use, built from these colours only.
   ThemeData theme() {
-    final scheme = ColorScheme.dark(
+    final scheme = (brightness == Brightness.light ? ColorScheme.light : ColorScheme.dark)(
       primary: accent,
       onPrimary: onAccent,
       secondary: accent,
@@ -71,7 +75,7 @@ class AppKitPalette {
       outline: line ?? dim,
     );
     return ThemeData(
-      brightness: Brightness.dark,
+      brightness: brightness,
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,

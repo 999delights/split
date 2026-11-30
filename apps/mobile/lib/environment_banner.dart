@@ -6,8 +6,8 @@ import 'app_config.dart';
 /// A thin strip under the status bar on every screen of a DEV or STG build, so nobody mistakes it for the real
 /// app: "DEV · split-api.dddcreate.com" in amber, "STG · staging-split-api.dddcreate.com" in sky. It sits in
 /// MaterialApp.builder (main.dart), above every route, sheet and dialog, and the app is laid out below it: the
-/// screens see a status bar that ends where the strip ends. The status bar above it stays dark (white clock and
-/// battery) in both of Split's themes. Production (and a build without APP_ENV) shows nothing.
+/// screens see a status bar that ends where the strip ends. The status bar above it takes the app's own background
+/// (white with a dark clock in the light theme, black with a white clock in the dark one). Production (and a build without APP_ENV) shows nothing.
 class EnvironmentBanner extends StatelessWidget {
   const EnvironmentBanner(
       {super.key, required this.child, this.environment = splitEnvironment, this.apiBaseUrl = apiBase});
@@ -15,7 +15,6 @@ class EnvironmentBanner extends StatelessWidget {
   final String environment, apiBaseUrl;
 
   static const height = 14.0;
-  static const statusBar = Colors.black;
   static const amber = Color(0xFFE6C27A), sky = Color(0xFF8AB4F8);
 
   /// The word and the colour of an environment; null for production.
@@ -33,12 +32,14 @@ class EnvironmentBanner extends StatelessWidget {
     final top = media.padding.top;
     final host = Uri.tryParse(apiBaseUrl)?.host ?? apiBaseUrl;
     final label = host.isEmpty ? mark.$1 : '${mark.$1} · $host';
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return Column(children: [
       AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light,
+          value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
           child: Material(
               key: const Key('environment-banner'),
-              color: statusBar,
+              color: theme.scaffoldBackgroundColor,
               child: Padding(
                   padding: EdgeInsets.only(top: top),
                   child: Container(
