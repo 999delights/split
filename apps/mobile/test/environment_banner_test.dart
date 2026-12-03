@@ -42,7 +42,7 @@ void main() {
     expect(find.byKey(const Key('environment-banner')), findsNothing);
   });
 
-  testWidgets('DEV: a thin amber line under the dark status bar names the server; the app starts below it', (tester) async {
+  testWidgets('DEV: a thin amber line under the status bar names the server; the app starts below it', (tester) async {
     await openApp(tester, 'development');
     expect(find.byKey(const Key('environment-banner')), findsOneWidget);
     expect(find.textContaining('DEV · '), findsOneWidget);
@@ -50,7 +50,9 @@ void main() {
     expect(strip.top, 0);
     expect(strip.height, 47 + EnvironmentBanner.height);
     // the status bar keeps the app background; only the thin line under it is amber
-    expect(tester.widget<Material>(find.byKey(const Key('environment-banner'))).color, Colors.black);
+    final app = tester.element(find.byKey(const Key('environment-banner')));
+    expect(tester.widget<Material>(find.byKey(const Key('environment-banner'))).color,
+        Theme.of(app).scaffoldBackgroundColor);
     final line = tester.getRect(find.byKey(const Key('environment-strip')));
     expect(line.top, 47);
     expect(line.height, EnvironmentBanner.height);
@@ -65,8 +67,18 @@ void main() {
     expect(find.byKey(const Key('environment-banner')).hitTestable(at: Alignment.center), findsOneWidget);
   });
 
-  testWidgets('Light theme too: the status bar above the strip stays dark with white icons', (tester) async {
+  testWidgets('Light theme: the status bar above the strip is white with dark icons', (tester) async {
     appearance.value = ThemeMode.light;
+    addTearDown(() => appearance.value = ThemeMode.system);
+    await openApp(tester, 'development');
+    final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(find.ancestor(
+        of: find.byKey(const Key('environment-banner')), matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>)).first);
+    expect(region.value.statusBarIconBrightness, Brightness.dark);
+    expect(tester.widget<Material>(find.byKey(const Key('environment-banner'))).color, Colors.white);
+  });
+
+  testWidgets('Dark theme: the status bar above the strip is black with white icons', (tester) async {
+    appearance.value = ThemeMode.dark;
     addTearDown(() => appearance.value = ThemeMode.system);
     await openApp(tester, 'development');
     final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(find.ancestor(

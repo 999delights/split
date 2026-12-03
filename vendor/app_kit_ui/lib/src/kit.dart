@@ -10,19 +10,33 @@ class AppKit {
   AppKit({
     required this.auth,
     required this.locale,
-    required this.palette,
+    required AppKitPalette palette,
+    this.lightPalette,
+    this.brightnessOf,
     required this.appName,
     this.photoUrl,
     this.onNotifications,
     this.onSignedOut,
     List<String> Function(AppKitLocale locale)? deletedItems,
     List<String> Function(AppKitLocale locale)? keptItems,
-  })  : deletedItems = deletedItems ?? ((_) => const []),
+  })  : darkPalette = palette,
+        deletedItems = deletedItems ?? ((_) => const []),
         keptItems = keptItems ?? ((_) => const []);
 
   final AppAuth auth;
   final AppKitLocale locale;
-  final AppKitPalette palette;
+  /// The app's colours for its dark look (or its only look).
+  final AppKitPalette darkPalette;
+
+  /// The app's colours for its light look, for apps that have one (0.2.2). Without it every screen is dark.
+  final AppKitPalette? lightPalette;
+
+  /// Which look the app shows right now (its theme setting, else the phone's), asked each time a screen is built.
+  final Brightness Function()? brightnessOf;
+
+  /// The colours the screens are drawn with now: the light palette while the app looks light, else the dark one.
+  AppKitPalette get palette =>
+      lightPalette != null && brightnessOf?.call() == Brightness.light ? lightPalette! : darkPalette;
 
   /// Shown next to the version of each phone ("Bliss 1.4.0").
   final String appName;

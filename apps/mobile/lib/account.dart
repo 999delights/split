@@ -2,7 +2,7 @@ import 'package:app_kit_ui/app_kit_ui.dart';
 import 'package:flutter/material.dart';
 
 import 'app_config.dart';
-import 'main.dart' show Welcome;
+import 'main.dart' show Welcome, appearance;
 import 'sign_in_sheets.dart';
 import 'strings.dart';
 
@@ -11,7 +11,7 @@ import 'strings.dart';
 /// phone stays signed in across the update.
 final identity = AppAuth(product: 'split', baseUrl: apiBase, googleToken: googleSheet, appleToken: appleSheet);
 
-/// Split's colours for the kit's screens (they are always drawn dark): black like Split's dark theme, its green.
+/// Split's colours for the kit's screens in its dark theme: black like Split's dark theme, its green.
 const splitPalette = AppKitPalette(
   background: Colors.black,
   card: Color(0xFF1C1C1E),
@@ -26,6 +26,29 @@ const splitPalette = AppKitPalette(
   radius: 15,
 );
 
+/// The same screens in Split's light theme: white like Split's light screens, iOS greys, the same green.
+const splitLightPalette = AppKitPalette(
+  background: Colors.white,
+  card: Color(0xFFF2F2F7),
+  field: Color(0xFFE5E5EA),
+  text: Colors.black,
+  grey: Color(0xFF6C6C70),
+  dim: Color(0xFFC7C7CC),
+  accent: Color(0xFF2BC653),
+  onAccent: Colors.white,
+  red: Color(0xFFFF3B30),
+  amber: Color(0xFFFF9500),
+  radius: 15,
+  brightness: Brightness.light,
+);
+
+/// What Split looks like now: its Appearance setting, else the phone's.
+Brightness splitBrightness() => switch (appearance.value) {
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.system => WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    };
+
 /// Split's account screens are app_kit's (vendor/app_kit_ui) in Split's colours. The drawer's Account row opens the
 /// Account screen (sign-in methods, phones, Log out, Delete account); the language is only in the drawer, and Split
 /// has no notifications yet, so the kit gets neither (one place per function).
@@ -33,6 +56,8 @@ AppKit splitKit(AppAuth auth) => AppKit(
       auth: auth,
       locale: splitLocale,
       palette: splitPalette,
+      lightPalette: splitLightPalette,
+      brightnessOf: splitBrightness,
       appName: 'Split',
       onSignedOut: signedOut,
       deletedItems: (_) => [tr('account.deleted.account'), tr('account.deleted.members')],

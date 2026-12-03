@@ -1,5 +1,5 @@
 name: App checks
-# The Flutter app: the vendored app_kit_ui (0.2.1) must be the pinned copy, unchanged (a changed, missing or extra file
+# The Flutter app: the vendored app_kit_ui (0.2.2) must be the pinned copy, unchanged (a changed, missing or extra file
 # fails here). flutter analyze / flutter test run on the Mac Studio (apps/mobile/FLAVORS.md): the runners have no Flutter.
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: python3 infra/scripts/check_vendor.py vendor/app_kit_ui --version 0.2.1
+      - run: python3 infra/scripts/check_vendor.py vendor/app_kit_ui --version 0.2.2
       - name: The app uses the vendored copy
         run: grep -qF '../../vendor/app_kit_ui' apps/mobile/pubspec.yaml
       - name: Every app config is JSON with its environment
