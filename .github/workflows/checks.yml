@@ -1,0 +1,24 @@
+name: Development checks
+# Every push to dev and every PR. FatMan deploys only a dev commit whose checks all finished green (pm2
+# split-dev-deploy, infra/linux/dev-deploy-poll.sh, then infra/linux/deploy.sh development), so every commit needs at
+# least this one; CI runs in an isolated container that cannot reach the DEV machine. Same role as every app's checks.yml.
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: split-development-checks-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  database-checks:
+    uses: ./.github/workflows/database-checks.yml
+  deploy-scripts:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n infra/linux/deploy.sh && bash -n infra/linux/dev-deploy-poll.sh
+      - run: node --check infra/pm2/ecosystem.config.js && node --check infra/pm2/dev-deploy.config.cjs

@@ -37,6 +37,16 @@ android {
             applicationId = "com.dddcreate.split.dev"
             resValue("string", "app_name", "Split Dev")
         }
+        create("staging") {
+            dimension = "environment"
+            applicationId = "com.dddcreate.split.staging"
+            resValue("string", "app_name", "Split Staging")
+        }
+        create("prod") {
+            dimension = "environment"
+            applicationId = "com.dddcreate.split"
+            resValue("string", "app_name", "Split")
+        }
     }
 
     buildTypes {

@@ -9,7 +9,7 @@ cross-product email merge, domain import, legacy deletion, or Admin repository c
 | STATZ | dev_statz_db | https://statz-api.dddcreate.com | /api/admin/v1/statz | 008_account_admin_contract |
 | Bliss | dev_bliss_db | https://bliss-api.dddcreate.com | /api/admin/v1/bliss | 007_account_admin_contract |
 | Sixth | dev_sixth_db | https://sixth.dddcreate.com | /api/admin/v1/sixth | 002_account_admin_contract |
-| Split | dev_split_db | https://split-api.dddcreate.com | /api/admin/v1/split | 004_account_admin_contract |
+| Split | dev_split_db | https://dev-split-api.dddcreate.com | /api/admin/v1/split | 004_account_admin_contract |
 
 ## Windows / Admin authentication
 
@@ -135,8 +135,10 @@ non-production environment prefix. The SMTP worker resolves the effective templa
 at send time, so edits affect unsent/retrying messages as well as future messages.
 Brand sender and Reply-To remain external settings, not editable in this endpoint.
 
-The six code defaults and palette live in services/identity/email_brand.py; the
-responsive, inline-styled table layout is rendered by email_layout.py. Plain text
+Since app_kit 0.2.1 the Split wording of the six emails and the palette live in
+services/identity/product.py (`BRAND`); the responsive, inline-styled table layout is
+app_kit's (vendor/app_kit/identity/email_layout.py), and templates are kept per language
+(`?locale=` on the template routes). Plain text
 and HTML use the same effective copy and context. No remote images, fonts, scripts
 or tracking are loaded. Existing database overrides and revision history are kept;
 a render/list/preview never writes a revision. The new identity-linked key is a
@@ -224,9 +226,9 @@ use an updated mobile build and login/refresh to populate new device metadata.
 
 ## Branded email validation (DEV)
 
-Run `python -m unittest services.identity.test_email_templates
-services.identity.test_account_contract` (on one command line). Tests use disposable
-fixtures and intercepted senders; they do not call SMTP. CI also checks transactional
+The templates, previews and Admin contract are app_kit's and tested in the kit; Split's
+own wiring runs with `python -m unittest services.identity.test_runtime`. Tests use
+disposable fixtures and intercepted senders; they do not call SMTP. CI also checks transactional
 identity-linked deduplication and rollback on a fresh MySQL database.
 
 Preview every key with the existing read-only service credential. Confirmation and

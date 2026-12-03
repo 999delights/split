@@ -4,11 +4,11 @@ part of 'main.dart';
 // ActivityView2, CreatedUserView and PaymentView. Money remains integer cents.
 String legacyAmount(dynamic value) => money(value, '');
 String memberName(Map group, dynamic id) {
-  if (id == group['my_member_id']) return 'Me';
+  if (id == group['my_member_id']) return tr('member.me');
   for (final member in group['members'] as List) {
     if (member['id'] == id) return member['name'] as String;
   }
-  return 'Participant';
+  return tr('member.unknown');
 }
 
 Widget memberAvatar(
@@ -46,7 +46,7 @@ Widget memberAvatar(
 Map memberById(Map group, dynamic id) =>
     (group['members'] as List).cast<Map>().firstWhere(
       (m) => m['id'] == id,
-      orElse: () => {'id': id, 'name': 'Participant'},
+      orElse: () => {'id': id, 'name': tr('member.unknown')},
     );
 int personalSpent(Map group, String id) =>
     (group['expenses'] as List).fold<int>(
@@ -212,11 +212,11 @@ class _GroupPageState extends State<GroupPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Align(
+              Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Payment has been made',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  tr('settle.title'),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
               ),
               const SizedBox(height: 24),
@@ -236,11 +236,11 @@ class _GroupPageState extends State<GroupPage> {
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: () => Navigator.pop(c, true),
-                child: const Text('Confirm'),
+                child: Text(tr('common.confirm')),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(c, false),
-                child: const Text('Cancel'),
+                child: Text(tr('common.cancel')),
               ),
             ],
           ),
@@ -277,7 +277,7 @@ class _GroupPageState extends State<GroupPage> {
         automaticallyImplyLeading: false,
         leading: widget.perspectiveId == null
             ? IconButton(
-                tooltip: 'Back',
+                tooltip: tr('common.back'),
                 icon: const Icon(CupertinoIcons.chevron_left, size: 28),
                 onPressed: () => Navigator.pop(c),
               )
@@ -294,13 +294,12 @@ class _GroupPageState extends State<GroupPage> {
                 padding: const EdgeInsets.only(left: 16),
                 child: Text.rich(
                   TextSpan(
-                    children: [
-                      TextSpan(
-                        text: memberName(g, person),
-                        style: const TextStyle(color: splitPurple),
-                      ),
-                      const TextSpan(text: "'s stats"),
-                    ],
+                    children: trSpans(
+                      'stats.title',
+                      'name',
+                      memberName(g, person),
+                      style: const TextStyle(color: splitPurple),
+                    ),
                   ),
                   style: const TextStyle(
                     fontSize: 25,
@@ -312,13 +311,13 @@ class _GroupPageState extends State<GroupPage> {
           if (widget.perspectiveId != null)
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: Text('Cancel', style: TextStyle(color: primary)),
+              child: Text(tr('common.cancel'), style: TextStyle(color: primary)),
             )
           else
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: IconButton(
-                tooltip: 'Group settings',
+                tooltip: tr('group.settings'),
                 iconSize: 35,
                 icon: avatar(
                   g['name'],
@@ -347,25 +346,23 @@ class _GroupPageState extends State<GroupPage> {
                 if (person != null) ...[
                   _summaryLine(
                     balance == 0
-                        ? 'settled'
+                        ? tr('home.settled')
                         : balance < 0
-                        ? 'You owe'
-                        : "You're owed",
+                        ? tr('home.you_owe')
+                        : tr('home.owed'),
                     balance == 0 ? null : legacyAmount(balance.abs()),
                     balance < 0 ? debtRed : creditGreen,
                     key: const ValueKey('personal-balance'),
                   ),
                   const SizedBox(height: 9),
                   _summaryLine(
-                    'Spent',
+                    tr('group.spent'),
                     legacyAmount(personalSpent(g, person)),
                     debtRed,
                     key: const ValueKey('personal-spent'),
                   ),
                 ] else
-                  const Text(
-                    'Your participant has not been linked to this group.',
-                  ),
+                  Text(tr('group.not_linked')),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -381,9 +378,9 @@ class _GroupPageState extends State<GroupPage> {
                     onPressed: members.length < 2 || person == null
                         ? null
                         : spend,
-                    child: const Text(
-                      'Spend',
-                      style: TextStyle(
+                    child: Text(
+                      tr('group.spend'),
+                      style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
                       ),
@@ -411,7 +408,7 @@ class _GroupPageState extends State<GroupPage> {
                             height: 51,
                             child: Center(
                               child: Text(
-                                i == 0 ? 'stats' : 'activity',
+                                i == 0 ? tr('group.stats') : tr('group.activity'),
                                 style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.bold,
@@ -446,9 +443,9 @@ class _GroupPageState extends State<GroupPage> {
                   child: others.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          children: const [
-                            SizedBox(height: 70),
-                            Center(child: Text("You're the only one here")),
+                          children: [
+                            const SizedBox(height: 70),
+                            Center(child: Text(tr('group.alone'))),
                           ],
                         )
                       : GridView.builder(
@@ -500,10 +497,10 @@ class _GroupPageState extends State<GroupPage> {
                                     const SizedBox(height: 3),
                                     Text(
                                       net == 0
-                                          ? 'we good'
+                                          ? tr('group.even')
                                           : net > 0
-                                          ? 'owes you'
-                                          : 'is owed',
+                                          ? tr('group.owes_you')
+                                          : tr('group.is_owed'),
                                       style: const TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w300,
@@ -512,7 +509,7 @@ class _GroupPageState extends State<GroupPage> {
                                     const Spacer(),
                                     Text(
                                       net == 0
-                                          ? 'Settled Up'
+                                          ? tr('group.settled_up')
                                           : legacyAmount(net.abs()),
                                       style: TextStyle(
                                         fontSize: 20,
@@ -596,9 +593,9 @@ class ActivityList extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
       children: [
         if (entries.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(30),
-            child: Text('no payments yet', textAlign: TextAlign.center),
+          Padding(
+            padding: const EdgeInsets.all(30),
+            child: Text(tr('activity.empty'), textAlign: TextAlign.center),
           ),
         for (final e in entries)
           if (e['_expense'] == true)
@@ -662,20 +659,20 @@ class ActivityList extends StatelessWidget {
                             const SizedBox(height: 8),
                             if (e['payer'] == me) ...[
                               _activityMoney(
-                                'You get back',
+                                tr('activity.get_back'),
                                 (e['amount'] as num).toInt() -
                                     ((e['shares'][me] ?? 0) as num).toInt(),
                                 creditGreen.withValues(alpha: .75),
                               ),
                               const SizedBox(height: 8),
                               _activityMoney(
-                                'Spent',
+                                tr('group.spent'),
                                 e['shares'][me] ?? 0,
                                 debtRed,
                               ),
                             ] else
                               _activityMoney(
-                                'You owe',
+                                tr('home.you_owe'),
                                 e['shares'][me] ?? 0,
                                 debtRed,
                               ),
@@ -693,7 +690,7 @@ class ActivityList extends StatelessWidget {
                 CupertinoIcons.check_mark_circled,
                 color: creditGreen,
               ),
-              title: const Text('Settled Up'),
+              title: Text(tr('group.settled_up')),
               subtitle: Text(
                 '${memberName(group, e['sender'])} → ${memberName(group, e['receiver'])}',
               ),
@@ -811,17 +808,14 @@ class PaymentSummary extends StatelessWidget {
               Expanded(
                 child: Text.rich(
                   TextSpan(
-                    children: [
-                      const TextSpan(
-                        text: 'by ',
-                        style: TextStyle(color: splitBlue),
-                      ),
-                      TextSpan(
-                        text: expense['payer'] == group['my_member_id']
-                            ? 'me'
-                            : memberName(group, expense['payer']),
-                      ),
-                    ],
+                    children: trSpans(
+                      'payment.by',
+                      'name',
+                      expense['payer'] == group['my_member_id']
+                          ? tr('payment.me')
+                          : memberName(group, expense['payer']),
+                      around: const TextStyle(color: splitBlue),
+                    ),
                   ),
                   style: const TextStyle(
                     fontSize: 17,
@@ -830,7 +824,7 @@ class PaymentSummary extends StatelessWidget {
                 ),
               ),
             Text(
-              'with ${(expense['shares'] as Map).length}',
+              tr('payment.with', {'n': (expense['shares'] as Map).length}),
               style: const TextStyle(fontSize: 15),
             ),
           ],
@@ -839,7 +833,7 @@ class PaymentSummary extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: PopupMenuButton<String>(
-              tooltip: 'Who paid?',
+              tooltip: tr('payment.who_paid'),
               onSelected: onPayerChanged,
               itemBuilder: (_) => [
                 for (final m in group['members'] as List)
@@ -851,7 +845,7 @@ class PaymentSummary extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
-                  'by ${memberName(group, expense['payer'])} ⌄',
+                  '${tr('payment.by', {'name': memberName(group, expense['payer'])})} ⌄',
                   style: const TextStyle(
                     color: splitBlue,
                     fontWeight: FontWeight.bold,
@@ -957,7 +951,7 @@ class PaymentDetails extends StatelessWidget {
         TextButton(
           onPressed: () => Navigator.pop(c),
           child: Text(
-            'Cancel',
+            tr('common.cancel'),
             style: TextStyle(color: Theme.of(c).colorScheme.onSurface),
           ),
         ),
@@ -1006,7 +1000,7 @@ class PaymentDetails extends StatelessWidget {
                 );
                 if (c.mounted) Navigator.pop(c);
               },
-              child: const Text('Edit'),
+              child: Text(tr('common.edit')),
             ),
           ),
         ),

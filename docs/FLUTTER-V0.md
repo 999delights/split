@@ -2,8 +2,7 @@
 
 The original `split/Views/` sources and the installed Swift app are the reference.
 The Flutter client uses the authenticated Windows MySQL backend in DEV. It does
-not open Firebase or the recovered SQLite export. See `WINDOWS-DEV.md` and
-`WINDOWS-DEV-DEPLOY.md` for identity and deployment configuration.
+not open Firebase or the recovered SQLite export. See `ENVIRONMENTS.md` for identity and deployment configuration.
 
 ## Screen and behavior coverage
 
@@ -55,7 +54,7 @@ created/changed to produce screenshots. Domain write tests use disposable data.
 From the repository root:
 
 ```sh
-python -m unittest services.identity.test_identity services.identity.test_http services.identity.test_provider services.identity.test_provision services.identity.test_deployment_check services.backend.test_mysql_app -q
+python -m unittest services.identity.test_runtime services.identity.test_deployment_check services.backend.test_mysql_app -q
 cd apps/mobile
 flutter test
 flutter analyze --no-pub
