@@ -1,4 +1,4 @@
-# Split identity (app_kit 0.2.1)
+# Split identity (app_kit 0.3.0)
 
 The accounts, sessions, Google/Apple sign-in, account emails, account deletion and the Admin contract are
 app_kit's, vendored as `vendor/app_kit` (pinned, checksum-verified: `python infra/scripts/check_vendor.py

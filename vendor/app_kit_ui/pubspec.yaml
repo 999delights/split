@@ -1,6 +1,6 @@
 name: app_kit_ui
 description: The shared account screens of app_kit (sign-in methods, phones, language, account deletion) and the client of an app's /api/auth.
-version: 0.2.2
+version: 0.3.0
 publish_to: none
 
 environment:

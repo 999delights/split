@@ -148,7 +148,7 @@ def _frame(product, key, language):
     if key in MANAGED_ACTIONS:
         button = locales.BUTTONS[key].get(language) or locales.BUTTONS[key]['en']
     else:
-        button = found.action.label if found.action else None
+        button = (found.action.labels.get(language) or found.action.label) if found.action else None
     return label, note, button
 
 
@@ -321,6 +321,36 @@ def _plain(value, fallback, limit=120):
     return ' '.join(re.sub(r'[\x00-\x1f\x7f]', ' ', str(value or '')).split())[:limit] or fallback
 
 
+IMAGE_PATH = re.compile(r'/[A-Za-z0-9_.-]{1,40}(?:/[A-Za-z0-9_.-]{1,40}){0,4}')
+
+
+def _row_of(line, origin):
+    """One line of a row variable (MailTemplate.rows): a section head, a pair or a plain line. Images only as paths
+    on the app's own public origin."""
+    if line.startswith('# '):
+        return dict(type='head', text=line[2:].strip())
+    fields = [f.strip() for f in line.split(' | ')]
+    if len(fields) == 5 and fields[0] and fields[3]:
+        def image(path):
+            return origin + path if IMAGE_PATH.fullmatch(path) and '..' not in path else ''
+        return dict(type='pair', left=fields[0], left_image=image(fields[1]), chip=fields[2], right=fields[3],
+                    right_image=image(fields[4]))
+    return dict(type='line', text=line)
+
+
+def _rows_text(rows):
+    """The rows in the text part: heads with a blank line before them, pairs as 'left – right · chip'."""
+    out = []
+    for row in rows:
+        if row['type'] == 'head':
+            out.extend(([''] if out else []) + [row['text']])
+        elif row['type'] == 'pair':
+            out.append(f"{row['left']} – {row['right']}" + (f" · {row['chip']}" if row['chip'] else ''))
+        else:
+            out.append(row['text'])
+    return '\n'.join(out)
+
+
 def provider_label(provider, language='en', preview=False):
     """How a sign-in method is named in an email."""
     if provider in ('google', 'apple'):
@@ -349,13 +379,20 @@ def render(identity, key, value=None, action_url=None, context=None, language='e
     provider = provider_label(context.get('provider'), language, bool(context.get('preview')))
     substitutions = {'app_name': brand.name, 'display_name': name, 'provider': provider}
     fallbacks = _fallbacks(identity.product, key, language)
+    origin = '{0.scheme}://{0.netloc}'.format(urlsplit(identity.config['public_url']))
+    drawn = {}  # row variable -> its rows, drawn in the HTML in place of its marker paragraph
     for variable in found.variables:
         if variable == 'provider':
             continue
         fallback = fallbacks.get(variable, '—')
         if variable in found.multiline:
             lines = [_plain(line, '') for line in str(context.get(variable) or '').split('\n')[:12]]
-            substitutions[variable] = '\n'.join(line for line in lines if line) or fallback
+            lines = [line for line in lines if line]
+            if variable in found.rows and lines:
+                drawn[variable] = [_row_of(line, origin) for line in lines]
+                substitutions[variable] = _rows_text(drawn[variable])
+            else:
+                substitutions[variable] = '\n'.join(lines) or fallback
         else:
             substitutions[variable] = _plain(context.get(variable), fallback)
     if found.unsubscribe:
@@ -369,19 +406,31 @@ def render(identity, key, value=None, action_url=None, context=None, language='e
         return pattern.sub(lambda m: substitutions[m[1]], text)
 
     subject, body = interpolate(value['subject']), interpolate(value['body'])
+    # the HTML body: each row variable that stands as a paragraph of its own becomes a marker for its rows
+    markers = {variable: '\x00' + variable for variable in drawn}
+    paragraphs = []
+    for part in value['body'].split('\n\n'):
+        alone = PLACEHOLDER.fullmatch(part.strip())
+        paragraphs.append(markers[alone[1]] if alone and alone[1] in markers else interpolate(part))
+    html_body = '\n\n'.join(paragraphs)
+    blocks = {markers[v]: rows for v, rows in drawn.items()}
     link = check_action_url(identity, key, action_url)
     environment = identity.config['environment']
     prefix = '' if environment == 'production' else '[' + environment.upper() + '] '
     label, note, button = _frame(identity.product, key, language)
     preheader = ' '.join(body.split('\n\n')[1:]).replace('\n', ' ')[:160] or subject
     year = datetime.fromtimestamp(identity.now(), timezone.utc).year
-    markup = render_html(brand, title=subject, body=body, preheader=preheader, label=label, action_url=link,
+    # a product email someone can turn off is a notification, not an account email
+    kind_line = words['notification'] if found.unsubscribe else words['account_email']
+    markup = render_html(brand, title=subject, body=html_body, preheader=preheader, label=label, action_url=link,
                          action_label=button, security_note=note, environment=environment, year=year, lang=language,
-                         kind_line=words['account_email'], reason=words['reason'].format(app=brand.name))
+                         kind_line=kind_line,
+                         reason=(words['notification_reason'] if found.unsubscribe else words['reason']).format(app=brand.name),
+                         blocks=blocks, show_action_url=found.action is None or found.action.show_url)
     text = brand.name + ' — ' + brand.tagline + '\n\n' + subject + '\n\n' + body
     if link:
         text += '\n\n' + button + ':\n' + link
-    text += ('\n\n' + note + '\n\n' + brand.footer + '\n' + brand.name + ' · ' + words['account_email'] + ' · '
-             + str(year) + '\n' + words['contact'] + ': ' + brand.contact_email + '\n'
-             + words['never_password'].format(app=brand.name))
+    closing = (words['notification_reason'] if found.unsubscribe else words['never_password']).format(app=brand.name)
+    text += ('\n\n' + note + '\n\n' + brand.footer + '\n' + brand.name + ' · ' + kind_line + ' · '
+             + str(year) + '\n' + words['contact'] + ': ' + brand.contact_email + '\n' + closing)
     return dict(subject=prefix + brand.name + ' — ' + subject, text=text, html=markup, locale=language)

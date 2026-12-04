@@ -335,6 +335,9 @@ class Notifications:
             names = self.i.product.mail_templates[found.email_template].variables
             mail = {name: payload[name] for name in names if name in payload}
             mail['unsubscribe_url'] = unsubscribe
+            if self.i.product.mail_templates[found.email_template].action is not None and payload.get('action_url'):
+                # the button (the template's ActionLink checks it when the email is made)
+                mail['action_url'] = payload['action_url']
             template = found.email_template
         else:
             if not custom:

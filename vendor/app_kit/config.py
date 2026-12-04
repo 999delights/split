@@ -65,6 +65,10 @@ class ActionLink:
     """A button in a product email whose link must stay on the app's own public origin."""
     label: str
     path_pattern: str  # regular expression for the path, e.g. r'/join/[A-Za-z0-9]{4,32}'
+    # the label in other languages: locale -> label (missing languages use label)
+    labels: Mapping[str, str] = field(default_factory=dict)
+    # the address also as text under the button, to copy when the button does not work
+    show_url: bool = True
 
 
 @dataclass(frozen=True)
@@ -77,6 +81,10 @@ class MailTemplate:
     event: str
     variables: Tuple[str, ...] = ()
     multiline: Tuple[str, ...] = ()
+    # multiline variables drawn as rows in the HTML (email_layout): one per line, '# HEAD' for a section head,
+    # 'left | /image | chip | right | /image' for a pair (images: paths on the app's public origin, '-' for none),
+    # anything else a plain line; the text part gets 'left – right · chip'. Each must also be in multiline.
+    rows: Tuple[str, ...] = ()
     fallbacks: Mapping[str, str] = field(default_factory=dict)
     preview: Mapping[str, str] = field(default_factory=dict)
     action: Optional[ActionLink] = None
@@ -219,6 +227,11 @@ class ProductConfig:
                     raise ConfigError('Invalid template variable')
             if not set(template.multiline) <= set(template.variables):
                 raise ConfigError('Multiline variables must be declared variables')
+            if not set(template.rows) <= set(template.multiline):
+                raise ConfigError('Row variables must be multiline variables')
+            if template.action is not None and (not isinstance(template.action.labels, Mapping)
+                                                or not set(template.action.labels) <= set(self.languages)):
+                raise ConfigError('Button labels are per app language')
             translations = template.translations
             if not isinstance(translations, Mapping) or not set(translations) <= set(LANGUAGES) - {'en'} \
                     or any(not isinstance(pair, tuple) or len(pair) != 2 for pair in translations.values()):

@@ -37,7 +37,7 @@ jobs:
       - run: pip install -r infra/db/requirements.txt
       - run: pip install -r services/identity/requirements.txt
       # vendor/app_kit (0.2.1) is the pinned app_kit: a changed, missing or extra file fails here
-      - run: python infra/scripts/check_vendor.py vendor/app_kit --version 0.2.1
+      - run: python infra/scripts/check_vendor.py vendor/app_kit --version 0.3.0
       # the accounts, emails and Admin contract are app_kit's, tested in the kit; here: Split's wiring and its API
       - run: python -m unittest services.identity.test_runtime services.identity.test_deployment_check -v
       - run: python -m unittest services.backend.test_mysql_app tests.test_backend tests.test_import tests.test_link_legacy_mysql tests.test_member_binding -v
