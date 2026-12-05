@@ -112,11 +112,11 @@ CORE_TEXTS = {
                'Bu değişikliği sen yapmadıysan uygulamadan şifre sıfırlama iste ve destekle iletişime geç.'),
     },
     'identity-linked': {
-        'ro': ('{{provider}} a fost adăugat la conectarea {{app_name}}',
+        'ro': ('Metodă de conectare adăugată la {{app_name}}: {{provider}}',
                'Salut {{display_name}},\n\nDe acum te poți conecta la contul {{app_name}} și cu {{provider}}.',
                'METODĂ DE CONECTARE ADĂUGATĂ',
                'Dacă nu ai adăugat-o tu, deschide direct aplicația și contactează-ne. Nu da nimănui datele de conectare.'),
-        'fr': ('{{provider}} ajouté à votre connexion {{app_name}}',
+        'fr': ('Nouvelle méthode de connexion pour {{app_name}} : {{provider}}',
                'Bonjour {{display_name}},\n\n{{provider}} est maintenant lié à votre compte {{app_name}}.',
                'MÉTHODE DE CONNEXION AJOUTÉE',
                'Si vous n’avez pas ajouté cette méthode, ouvrez l’app directement et contactez le support. Ne partagez '
@@ -126,7 +126,7 @@ CORE_TEXTS = {
                'ANMELDEMETHODE VERBUNDEN',
                'Wenn du das nicht warst, öffne direkt die App und kontaktiere den Support. Gib deine Anmeldedaten nie '
                'weiter.'),
-        'es': ('{{provider}} añadido a tu acceso a {{app_name}}',
+        'es': ('Nuevo método de acceso a {{app_name}}: {{provider}}',
                'Hola, {{display_name}}:\n\n{{provider}} ya está vinculado a tu cuenta de {{app_name}}.',
                'MÉTODO DE ACCESO AÑADIDO',
                'Si no añadiste este método, abre la app directamente y contacta con soporte. Nunca compartas tus datos '
@@ -194,11 +194,11 @@ CORE_TEXTS = {
                'Bu sen değilsen uygulamayı aç, o cihazın oturumunu kapat ve şifreni değiştir.'),
     },
     'method-removed': {
-        'ro': ('{{provider}} a fost scos de la conectarea {{app_name}}',
+        'ro': ('Metodă de conectare eliminată din {{app_name}}: {{provider}}',
                'Salut {{display_name}},\n\nNu te mai poți conecta la contul {{app_name}} cu {{provider}}.',
                'METODĂ DE CONECTARE SCOASĂ',
                'Dacă nu ai scos-o tu, deschide aplicația, verifică dispozitivele și contactează-ne.'),
-        'fr': ('{{provider}} retiré de votre connexion {{app_name}}',
+        'fr': ('Méthode de connexion retirée de {{app_name}} : {{provider}}',
                'Bonjour {{display_name}},\n\n{{provider}} ne permet plus de vous connecter à votre compte {{app_name}}.',
                'MÉTHODE DE CONNEXION RETIRÉE',
                'Si vous ne l’avez pas retirée, ouvrez l’app, vérifiez vos appareils et contactez le support.'),
@@ -207,7 +207,7 @@ CORE_TEXTS = {
                'anmelden.',
                'ANMELDEMETHODE ENTFERNT',
                'Wenn du das nicht warst, öffne die App, prüfe deine Geräte und kontaktiere den Support.'),
-        'es': ('{{provider}} quitado de tu acceso a {{app_name}}',
+        'es': ('Método de acceso quitado de {{app_name}}: {{provider}}',
                'Hola, {{display_name}}:\n\nYa no puedes usar {{provider}} para entrar en tu cuenta de {{app_name}}.',
                'MÉTODO DE ACCESO QUITADO',
                'Si no lo quitaste tú, abre la app, revisa tus dispositivos y contacta con soporte.'),
@@ -250,15 +250,17 @@ CORE_TEXTS = {
 # template -> locale -> {variable: fallback} (English: MailTemplate.fallbacks)
 FALLBACKS = {
     'new-device': {
-        'ro': {'device_name': 'un dispozitiv nou', 'device_platform': 'necunoscut'},
-        'fr': {'device_name': 'un nouvel appareil', 'device_platform': 'inconnu'},
-        'de': {'device_name': 'ein neues Gerät', 'device_platform': 'unbekannt'},
-        'es': {'device_name': 'un dispositivo nuevo', 'device_platform': 'desconocido'},
-        'tr': {'device_name': 'yeni bir cihaz', 'device_platform': 'bilinmiyor'},
+        'ro': {'device_name': 'un dispozitiv nou', 'device_platform': 'necunoscut', 'signed_in_at': 'acum'},
+        'fr': {'device_name': 'un nouvel appareil', 'device_platform': 'inconnu', 'signed_in_at': 'à l’instant'},
+        'de': {'device_name': 'ein neues Gerät', 'device_platform': 'unbekannt', 'signed_in_at': 'gerade eben'},
+        'es': {'device_name': 'un dispositivo nuevo', 'device_platform': 'desconocido', 'signed_in_at': 'ahora mismo'},
+        'tr': {'device_name': 'yeni bir cihaz', 'device_platform': 'bilinmiyor', 'signed_in_at': 'az önce'},
     },
     'account-deletion': {
-        'ro': {'purge_date': 'peste 7 zile'}, 'fr': {'purge_date': 'dans 7 jours'}, 'de': {'purge_date': 'in 7 Tagen'},
-        'es': {'purge_date': 'en 7 días'}, 'tr': {'purge_date': '7 gün içinde'},
+        'ro': {'purge_date': 'peste 7 zile', 'purge_day': 'peste 7 zile', 'purge_day_long': 'peste 7 zile'},
+        'fr': {'purge_date': 'dans 7 jours', 'purge_day': 'dans 7 jours', 'purge_day_long': 'dans 7 jours'},
+        'de': {'purge_date': 'in 7 Tagen', 'purge_day': 'in 7 Tagen', 'purge_day_long': 'in 7 Tagen'},
+        'es': {'purge_date': 'en 7 días', 'purge_day': 'en 7 días', 'purge_day_long': 'en 7 días'}, 'tr': {'purge_date': '7 gün içinde', 'purge_day': '7 gün içinde', 'purge_day_long': '7 gün içinde'},
     },
 }
 
@@ -276,6 +278,7 @@ BUTTONS = {
 # the small fixed words around every email; {app} = brand name
 WORDS = {
     'en': dict(
+        stop_link='Stop these emails',
         copy_link='If the button does not work, copy and paste this link:',
         account_email='Account email', contact='Contact',
         never_password='{app} will never ask for your password by email.',
@@ -289,6 +292,7 @@ WORDS = {
         notification_reason='You received this because email is turned on for it in {app} > Notifications.',
         app_settings='the {app} app settings'),
     'ro': dict(
+        stop_link='Oprește-le',
         copy_link='Dacă butonul nu merge, copiază linkul acesta:',
         account_email='Email de cont', contact='Contact',
         never_password='{app} nu îți va cere niciodată parola pe email.',
@@ -301,6 +305,7 @@ WORDS = {
         notification_reason='Ai primit asta pentru că emailul e pornit pentru ea în {app} > Notificări.',
         app_settings='setările aplicației {app}'),
     'fr': dict(
+        stop_link='Arrêter ces e-mails',
         copy_link='Si le bouton ne fonctionne pas, copiez ce lien :',
         account_email='E-mail du compte', contact='Contact',
         never_password='{app} ne vous demandera jamais votre mot de passe par e-mail.',
@@ -316,6 +321,7 @@ WORDS = {
                             'Notifications.',
         app_settings='les réglages de l’app {app}'),
     'de': dict(
+        stop_link='Diese E-Mails stoppen',
         copy_link='Falls der Button nicht funktioniert, kopiere diesen Link:',
         account_email='Konto-E-Mail', contact='Kontakt',
         never_password='{app} fragt nie per E-Mail nach deinem Passwort.',
@@ -329,6 +335,7 @@ WORDS = {
         notification_reason='Du erhältst das, weil E-Mail dafür in {app} > Benachrichtigungen aktiviert ist.',
         app_settings='die Einstellungen der {app}-App'),
     'es': dict(
+        stop_link='Dejar de recibirlos',
         copy_link='Si el botón no funciona, copia este enlace:',
         account_email='Correo de la cuenta', contact='Contacto',
         never_password='{app} nunca te pedirá tu contraseña por correo.',
@@ -342,6 +349,7 @@ WORDS = {
         notification_reason='Recibes esto porque el correo está activado para ello en {app} > Notificaciones.',
         app_settings='los ajustes de la app {app}'),
     'tr': dict(
+        stop_link='Bu e-postaları durdur',
         copy_link='Düğme çalışmazsa bu bağlantıyı kopyala:',
         account_email='Hesap e-postası', contact='İletişim',
         never_password='{app} şifreni asla e-postayla istemez.',
@@ -391,3 +399,47 @@ def check():
         if set(WORDS.get(locale, {})) != set(WORDS['en']):
             problems.append('words:' + locale)
     return problems
+
+
+# 0.4.0 (Brand.friendly_values): dates, times and device platforms in words
+MONTHS = {
+    'en': ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+           'November', 'December'),
+    'ro': ('ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie',
+           'octombrie', 'noiembrie', 'decembrie'),
+    'fr': ('janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre',
+           'novembre', 'décembre'),
+    'de': ('Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober',
+           'November', 'Dezember'),
+    'es': ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre',
+           'noviembre', 'diciembre'),
+    'tr': ('Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım',
+           'Aralık'),
+}
+SHORT_MONTHS = {
+    'en': ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'),
+    'ro': ('ian.', 'feb.', 'mar.', 'apr.', 'mai', 'iun.', 'iul.', 'aug.', 'sept.', 'oct.', 'nov.', 'dec.'),
+    'fr': ('janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'),
+    'de': ('Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'),
+    'es': ('ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sept.', 'oct.', 'nov.', 'dic.'),
+    'tr': ('Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'),
+}
+# Monday first, as date.weekday()
+WEEKDAYS = {
+    'en': ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'),
+    'ro': ('luni', 'marți', 'miercuri', 'joi', 'vineri', 'sâmbătă', 'duminică'),
+    'fr': ('lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'),
+    'de': ('Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'),
+    'es': ('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'),
+    'tr': ('Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'),
+}
+# {weekday} {day} {month} / {day} {short}: 'Saturday 12 December', '12 Dec'
+DATE_LONG = {'en': '{weekday} {day} {month}', 'ro': '{weekday}, {day} {month}', 'fr': '{weekday} {day} {month}',
+             'de': '{weekday}, {day}. {month}', 'es': '{weekday} {day} de {month}', 'tr': '{day} {month} {weekday}'}
+DATE_SHORT = {'en': '{day} {month}', 'ro': '{day} {month}', 'fr': '{day} {month}', 'de': '{day}. {month}',
+              'es': '{day} {month}', 'tr': '{day} {month}'}
+# {day} {month}: '12 December', '12 de diciembre'
+DAY_MONTH = {'en': '{day} {month}', 'ro': '{day} {month}', 'fr': '{day} {month}', 'de': '{day}. {month}',
+             'es': '{day} de {month}', 'tr': '{day} {month}'}
+PLATFORMS = {'android': 'Android', 'ios': 'iOS', 'web': 'Web', 'macos': 'macOS', 'windows': 'Windows',
+             'linux': 'Linux'}
