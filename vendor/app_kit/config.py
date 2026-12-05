@@ -16,6 +16,7 @@ _COLUMN = re.compile(r'[a-z_][a-z0-9_]{0,63}')
 _HEADER = re.compile(r'[A-Za-z0-9-]{1,64}')
 _KEY = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
 _VARIABLE = re.compile(r'[a-z][a-z0-9_]{0,39}')
+_IMAGE_PATH = re.compile(r'/[A-Za-z0-9_.-]{1,40}(?:/[A-Za-z0-9_.-]{1,40}){0,4}')
 
 
 class ConfigError(ValueError):
@@ -44,6 +45,27 @@ class Brand:
     # copy overrides for kit and product templates: key -> (subject, body) for English, or
     # key -> {locale: (subject, body)} for several languages
     templates: Mapping[str, Any] = field(default_factory=dict)
+    # 0.4.0, all optional (an app without them renders as with 0.3.0):
+    # footer and tagline may also be {locale: text} (missing languages use English)
+    # icons: template key -> image path on the app's public origin, drawn next to the heading
+    icons: Mapping[str, str] = field(default_factory=dict)
+    # looks: template key -> {locale: MailLook}; such an email is drawn as heading, line, fact rows, button, note
+    looks: Mapping[str, Any] = field(default_factory=dict)
+    # mark_icon: image path drawn before the wordmark; top_line: a line in the accent colour over the card
+    mark_icon: str = ''
+    top_line: bool = False
+    # panel: background of the fact rows (default: surface); faint: the footer under the card (default: muted)
+    panel: str = ''
+    faint: str = ''
+    # friendly_values: dates and device platforms in words ('Saturday 12 December', 'Android'), not '2026-12-12'
+    friendly_values: bool = False
+    # short_subject: '[DEV] ' instead of '[DEVELOPMENT] ', and no 'Name — ' when the subject already names the app
+    short_subject: bool = False
+    # time_zone of the times in emails (IANA name), when friendly_values is on
+    time_zone: str = 'UTC'
+    # a button on the welcome email: its address (any https address the app chooses) and label per locale
+    welcome_url: str = ''
+    welcome_label: Mapping[str, str] = field(default_factory=dict)
     unsubscribe_done: Mapping[str, str] = field(default_factory=lambda: {
         'ro': 'Gata: nu mai primești aceste mailuri.', 'en': 'Done: you will not get these emails any more.'})
     unsubscribe_invalid: Mapping[str, str] = field(default_factory=lambda: {
@@ -53,11 +75,57 @@ class Brand:
     unsubscribe_button: Mapping[str, str] = field(default_factory=lambda: {
         'ro': 'Oprește-le', 'en': 'Stop them'})
 
-    def palette(self):
-        """The plain values the email layout reads (no copy overrides)."""
+    def palette(self, language='en'):
+        """The plain values the email layout reads (no copy overrides), footer and tagline in one language."""
         names = ('name', 'wordmark', 'tagline', 'contact_email', 'layout', 'background', 'surface', 'ink', 'muted',
                  'line', 'accent', 'button_ink', 'radius', 'eyebrow', 'footer')
-        return {name: getattr(self, name) for name in names}
+        values = {name: getattr(self, name) for name in names}
+        values['footer'], values['tagline'] = self.text('footer', language), self.text('tagline', language)
+        return values
+
+    def text(self, name, language='en'):
+        """footer or tagline in one language (a plain string is the same in every language)"""
+        value = getattr(self, name)
+        if isinstance(value, Mapping):
+            return value.get(language) or value.get('en', '')
+        return value
+
+    def look(self, key, language='en'):
+        """The MailLook of one email in one language (English when that language has none), or None."""
+        found = self.looks.get(key)
+        if not found:
+            return None
+        return found.get(language) or found.get('en')
+
+
+@dataclass(frozen=True)
+class Fact:
+    """One row of an account email (Brand.looks): an icon, a name with an optional small line, and on the right an
+    accent value or a chip. Texts may use the template's {{variables}}; icon may use {provider} (google, apple,
+    email) and must be a path on the app's public origin. tone: accent, good, bad or blue."""
+    icon: str
+    name: str
+    small: str = ''
+    value: str = ''
+    chip: str = ''
+    tone: str = 'accent'
+    step: str = ''
+    # 0.4.1: the row is drawn only when this variable has a value (e.g. a size an older sender does not send)
+    when: str = ''
+
+
+@dataclass(frozen=True)
+class MailLook:
+    """How one account email looks in one language. The template's body gives the heading (its first paragraph)
+    and the line under it (the rest); this adds what the Admin does not edit."""
+    label: str = ''                 # the header label (default: the template's)
+    facts: Tuple[Fact, ...] = ()
+    facts_head: str = ''            # a small head over the rows
+    countdown: Tuple[str, str, str] = ()   # account-deletion: (first day label, last day label, line under the days)
+    note: str = ''                  # replaces the closing note; {{contact}} is the contact address as a link
+    note_lead: str = ''             # bold words opening the note ('Not you?')
+    note_tone: str = 'muted'        # muted or bad (a red bar)
+    bold: Tuple[str, ...] = ()      # variables drawn bold in the line under the heading
 
 
 @dataclass(frozen=True)
@@ -92,6 +160,9 @@ class MailTemplate:
     automatic: bool = True
     # the same email in other languages: locale -> (subject, body); missing languages are sent in English
     translations: Mapping[str, Tuple[str, str]] = field(default_factory=dict)
+    # 0.4.1: the status label and the closing note in other languages: locale -> text (missing: label / note)
+    labels: Mapping[str, str] = field(default_factory=dict)
+    notes: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -206,6 +277,7 @@ class ProductConfig:
             raise ConfigError('Brand needs a name, a wordmark and a contact address')
         if brand.layout not in LAYOUTS:
             raise ConfigError('Unknown brand layout')
+        self._validate_look()
         if not self.push_platforms or not set(self.push_platforms) <= {'ios', 'android', 'web'}:
             raise ConfigError('Invalid push platforms')
         if not 1 <= self.notifications_keep <= 10000:
@@ -217,6 +289,42 @@ class ProductConfig:
             raise ConfigError('Languages must be a tuple of kit languages with English')
         self._validate_templates()
         self._validate_kinds()
+
+    def _validate_look(self):
+        brand = self.brand
+        for name in ('footer', 'tagline'):
+            value = getattr(brand, name)
+            if isinstance(value, Mapping):
+                if 'en' not in value or not set(value) <= set(LANGUAGES):
+                    raise ConfigError('Footer and tagline per language need English')
+            elif not isinstance(value, str):
+                raise ConfigError('Footer and tagline are text')
+        paths = list(brand.icons.values()) + ([brand.mark_icon] if brand.mark_icon else [])
+        for key, looks in brand.looks.items():
+            if not isinstance(looks, Mapping) or 'en' not in looks or not set(looks) <= set(LANGUAGES):
+                raise ConfigError('Mail looks are per language, with English')
+            for look in looks.values():
+                if not isinstance(look, MailLook) or look.note_tone not in ('muted', 'bad'):
+                    raise ConfigError('Invalid mail look')
+                if look.countdown and len(look.countdown) != 3:
+                    raise ConfigError('A countdown is (first label, last label, line)')
+                for fact in look.facts:
+                    if not isinstance(fact, Fact) or fact.tone not in ('accent', 'good', 'bad', 'blue'):
+                        raise ConfigError('Invalid mail fact')
+                    paths.append(fact.icon.replace('{provider}', 'google'))
+        for path in paths:
+            if not isinstance(path, str) or not _IMAGE_PATH.fullmatch(path) or '..' in path:
+                raise ConfigError('Mail images are paths on the app\'s public origin')
+        if brand.welcome_url and not re.fullmatch(r'https://[^\s<>"]{1,400}', brand.welcome_url):
+            raise ConfigError('The welcome button needs an https address')
+        if brand.welcome_url and 'en' not in brand.welcome_label:
+            raise ConfigError('The welcome button needs an English label')
+        if brand.friendly_values:
+            try:
+                from zoneinfo import ZoneInfo
+                ZoneInfo(brand.time_zone)
+            except Exception:
+                raise ConfigError('Unknown time zone') from None
 
     def _validate_templates(self):
         for key, template in self.mail_templates.items():
@@ -232,6 +340,10 @@ class ProductConfig:
             if template.action is not None and (not isinstance(template.action.labels, Mapping)
                                                 or not set(template.action.labels) <= set(self.languages)):
                 raise ConfigError('Button labels are per app language')
+            for texts in (template.labels, template.notes):
+                if not isinstance(texts, Mapping) or not set(texts) <= set(LANGUAGES) or \
+                        any(not isinstance(text, str) or not text.strip() for text in texts.values()):
+                    raise ConfigError('Template labels and notes are texts per kit language')
             translations = template.translations
             if not isinstance(translations, Mapping) or not set(translations) <= set(LANGUAGES) - {'en'} \
                     or any(not isinstance(pair, tuple) or len(pair) != 2 for pair in translations.values()):

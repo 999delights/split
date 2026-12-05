@@ -7,12 +7,13 @@ language) as revisions in auth_email_templates / auth_template_revisions. Englis
 copy of its own is sent in English.
 """
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from html import escape
 from urllib.parse import parse_qs, urlsplit
 
 from ..config import ConfigError, MailTemplate
 from . import locales
-from .email_layout import render_html
+from .email_layout import render_html, render_look_html
 from .errors import AuthError
 
 PREVIEW_URL = 'https://preview.invalid/confirmation'
@@ -68,9 +69,9 @@ CORE = {
         '({{device_platform}}).\n\nIf this was you, there is nothing to do.',
         'NEW DEVICE', 'If this was not you, open the app, sign that device out under Devices and change your password.',
         'A sign-in from a device the account has not used before (not on the very first device)',
-        variables=('device_name', 'device_platform'),
-        fallbacks={'device_name': 'a new device', 'device_platform': 'unknown'},
-        preview={'device_name': 'Pixel 9', 'device_platform': 'android'}),
+        variables=('device_name', 'device_platform', 'signed_in_at'),
+        fallbacks={'device_name': 'a new device', 'device_platform': 'unknown', 'signed_in_at': 'just now'},
+        preview={'device_name': 'Pixel 9', 'device_platform': 'android', 'signed_in_at': '2026-12-05T06:12:00Z'}),
     'method-removed': MailTemplate(
         '{{provider}} removed from your {{app_name}} sign-in',
         'Hi {{display_name}},\n\n{{provider}} can no longer be used to sign in to your {{app_name}} account.',
@@ -81,8 +82,8 @@ CORE = {
         'Hi {{display_name}},\n\nYou asked to delete your {{app_name}} account. It will be deleted for good on '
         '{{purge_date}}. Until then you can keep it with the button below or by signing in again.',
         'ACCOUNT DELETION', 'If you did not ask for this, use the button now and change your password.',
-        'Account deletion requested (7 days to cancel)', variables=('purge_date',),
-        fallbacks={'purge_date': 'in 7 days'}, preview={'purge_date': '2026-12-07'}),
+        'Account deletion requested (7 days to cancel)', variables=('purge_date', 'purge_day', 'purge_day_long'),
+        fallbacks={'purge_date': 'in 7 days', 'purge_day': 'in 7 days', 'purge_day_long': 'in 7 days'}, preview={'purge_date': '2026-12-07'}),
 }
 CORE_KEYS = tuple(CORE)
 PLACEHOLDER = re.compile(r'\{\{([a-z0-9_]+)\}\}')
@@ -110,6 +111,20 @@ def check_catalog(product):
         if not hasattr(copies, 'items') or any(locale not in product.languages or not isinstance(pair, tuple)
                                                or len(pair) != 2 for locale, pair in copies.items()):
             raise ConfigError('Brand copy is (subject, body) per app language')
+    for key, looks in product.brand.looks.items():
+        if _template(product, key) is None:
+            raise ConfigError('Mail look for an unknown template')
+        allowed = set(_variables(product, key)) | {'contact'}
+        for look in looks.values():
+            texts = [look.label, look.facts_head, look.note, look.note_lead] + list(look.countdown[2:])
+            texts += [getattr(fact, name) for fact in look.facts for name in ('name', 'small', 'value', 'chip', 'step')]
+            if any(set(PLACEHOLDER.findall(text)) - allowed for text in texts):
+                raise ConfigError('Mail look uses an unknown variable')
+            if any(fact.when and fact.when not in allowed for fact in look.facts):
+                raise ConfigError('Mail look uses an unknown variable')
+    for key in product.brand.icons:
+        if _template(product, key) is None:
+            raise ConfigError('Mail icon for an unknown template')
     for key in list(CORE) + list(product.mail_templates):
         if _template(product, key) is None:
             raise ConfigError('Missing template')
@@ -145,6 +160,9 @@ def _frame(product, key, language):
     label, note = found.label, found.note
     if key in CORE and language in locales.CORE_TEXTS.get(key, {}):
         label, note = locales.CORE_TEXTS[key][language][2:]
+    elif key not in CORE:
+        # a product template's own label and note in this language (MailTemplate.labels / notes, 0.4.1)
+        label, note = found.labels.get(language, label), found.notes.get(language, note)
     if key in MANAGED_ACTIONS:
         button = locales.BUTTONS[key].get(language) or locales.BUTTONS[key]['en']
     else:
@@ -361,6 +379,73 @@ def provider_label(provider, language='en', preview=False):
     return 'Google' if preview else words['a_method']
 
 
+ISO_DAY = re.compile(r'(\d{4})-(\d{2})-(\d{2})')
+ISO_TIME = re.compile(r'(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?Z?')
+
+
+def _day(value):
+    """A date from 'YYYY-MM-DD', or None."""
+    found = ISO_DAY.fullmatch(str(value or ''))
+    try:
+        return date(*map(int, found.groups())) if found else None
+    except ValueError:
+        return None
+
+
+def long_date(day, language):
+    """'Saturday 12 December', 'sâmbătă, 12 decembrie', …"""
+    return locales.DATE_LONG[language].format(weekday=locales.WEEKDAYS[language][day.weekday()], day=day.day,
+                                              month=locales.MONTHS[language][day.month - 1])
+
+
+def short_date(day, language):
+    """'12 Dec', '12 dec.', …"""
+    return locales.DATE_SHORT[language].format(day=day.day, month=locales.SHORT_MONTHS[language][day.month - 1])
+
+
+def day_month(day, language):
+    """'12 December', '12 decembrie', …"""
+    return locales.DAY_MONTH[language].format(day=day.day, month=locales.MONTHS[language][day.month - 1])
+
+
+def _moment(value, language, zone):
+    """'5 Dec · 06:12 UTC' from an ISO UTC time, in the brand's time zone; None when it is not one."""
+    found = ISO_TIME.fullmatch(str(value or ''))
+    if not found:
+        return None
+    try:
+        moment = datetime(*map(int, found.groups()), tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    if zone != 'UTC':
+        from zoneinfo import ZoneInfo
+        moment = moment.astimezone(ZoneInfo(zone))
+    return f"{short_date(moment.date(), language)} · {moment:%H:%M} {moment.tzname() if zone != 'UTC' else 'UTC'}"
+
+
+def _friendly(brand, key, substitutions, language):
+    """0.4.0 values: purge_day from purge_date (the same text unless friendly_values), and with friendly_values the
+    dates, the sign-in time and the device platform in words."""
+    if key != 'account-deletion' and key != 'new-device':
+        return
+    day = _day(substitutions.get('purge_date'))
+    friendly_day = brand.friendly_values and day
+    if 'purge_day' in substitutions:
+        substitutions['purge_day'] = short_date(day, language) if friendly_day else substitutions['purge_date']
+    if 'purge_day_long' in substitutions:
+        substitutions['purge_day_long'] = day_month(day, language) if friendly_day else substitutions['purge_date']
+    if not brand.friendly_values:
+        return
+    if day:
+        substitutions['purge_date'] = long_date(day, language)
+    if 'signed_in_at' in substitutions:
+        substitutions['signed_in_at'] = _moment(substitutions['signed_in_at'], language, brand.time_zone) or \
+            substitutions['signed_in_at']
+    if 'device_platform' in substitutions:
+        platform = substitutions['device_platform']
+        substitutions['device_platform'] = locales.PLATFORMS.get(platform.lower(), platform)
+
+
 def render(identity, key, value=None, action_url=None, context=None, language='en'):
     """Subject, text and HTML of one email in one language (English when that language has no copy). User data is
     plain text, interpolated once, escaped in HTML."""
@@ -399,6 +484,8 @@ def render(identity, key, value=None, action_url=None, context=None, language='e
         link = str(context.get('unsubscribe_url') or '')
         substitutions['unsubscribe_url'] = link if re.fullmatch(r'https?://[^\s<>"]{1,400}', link) \
             else words['app_settings'].format(app=brand.name)
+    raw_purge = substitutions.get('purge_date')
+    _friendly(brand, key, substitutions, language)
     pattern = re.compile(r'\{\{(' + '|'.join(re.escape(v) for v in substitutions) + r')\}\}')
 
     def interpolate(text):
@@ -418,19 +505,116 @@ def render(identity, key, value=None, action_url=None, context=None, language='e
     environment = identity.config['environment']
     prefix = '' if environment == 'production' else '[' + environment.upper() + '] '
     label, note, button = _frame(identity.product, key, language)
+    show_url = found.action is None or found.action.show_url
+    if key == 'welcome' and brand.welcome_url and not link:
+        # Brand.welcome_url: the app's own button on the welcome email (no copy-the-link line)
+        link, show_url = brand.welcome_url, False
+        button = brand.welcome_label.get(language) or brand.welcome_label['en']
     preheader = ' '.join(body.split('\n\n')[1:]).replace('\n', ' ')[:160] or subject
     year = datetime.fromtimestamp(identity.now(), timezone.utc).year
     # a product email someone can turn off is a notification, not an account email
     kind_line = words['notification'] if found.unsubscribe else words['account_email']
-    markup = render_html(brand, title=subject, body=html_body, preheader=preheader, label=label, action_url=link,
-                         action_label=button, security_note=note, environment=environment, year=year, lang=language,
-                         kind_line=kind_line,
-                         reason=(words['notification_reason'] if found.unsubscribe else words['reason']).format(app=brand.name),
-                         blocks=blocks, show_action_url=found.action is None or found.action.show_url)
-    text = brand.name + ' — ' + brand.tagline + '\n\n' + subject + '\n\n' + body
+    reason = (words['notification_reason'] if found.unsubscribe else words['reason']).format(app=brand.name)
+    hero = _image(brand.icons.get(key, ''), origin)
+    look = brand.look(key, language)
+    extra = ''
+    if look:
+        markup, extra, note = _render_look(brand, key, look, value['body'], substitutions, interpolate, context,
+                                           raw_purge, origin, dict(
+            lang=language, title=subject, preheader=preheader, label=look.label or label, hero=hero,
+            action_url=link, action_label=button, show_action_url=show_url, environment=environment, year=year,
+            kind_line=kind_line, reason=reason, mark_url=_image(brand.mark_icon, origin)))
+        note = note or ''
+    else:
+        markup = render_html(brand, title=subject, body=html_body, preheader=preheader, label=label, action_url=link,
+                             action_label=button, security_note=note, environment=environment, year=year,
+                             lang=language, kind_line=kind_line, reason=reason, blocks=blocks,
+                             show_action_url=show_url, hero=hero or None)
+    # with a look the body already opens with the heading: the subject is not repeated over it (0.4.1)
+    text = brand.name + ' — ' + brand.text('tagline', language) + '\n\n' + ('' if look else subject + '\n\n') + body + extra
     if link:
         text += '\n\n' + button + ':\n' + link
     closing = (words['notification_reason'] if found.unsubscribe else words['never_password']).format(app=brand.name)
-    text += ('\n\n' + note + '\n\n' + brand.footer + '\n' + brand.name + ' · ' + kind_line + ' · '
+    text += ('\n\n' + note + '\n\n' + brand.text('footer', language) + '\n' + brand.name + ' · ' + kind_line + ' · '
              + str(year) + '\n' + words['contact'] + ': ' + brand.contact_email + '\n' + closing)
+    if brand.short_subject:
+        # '[DEV] ' and no 'Name — ' when the subject already names the app
+        prefix = '' if environment == 'production' else '[' + {'development': 'DEV'}.get(
+            environment, environment.upper()) + '] '
+        full = subject if brand.name.lower() in subject.lower() else brand.name + ' · ' + subject
+        return dict(subject=prefix + full, text=text, html=markup, locale=language)
     return dict(subject=prefix + brand.name + ' — ' + subject, text=text, html=markup, locale=language)
+
+
+def _image(path, origin):
+    """An image path of the Brand as an absolute address on the app's public origin ('' when there is none)."""
+    return origin + path if path and IMAGE_PATH.fullmatch(path) and '..' not in path else ''
+
+
+def _render_look(brand, key, look, raw_body, substitutions, interpolate, context, raw_purge, origin, frame):
+    """(html, text lines after the body, closing note) of an email drawn with a MailLook: the body's first paragraph
+    is the heading, the rest the line under it."""
+    parts = [part for part in raw_body.split('\n\n') if part.strip()]
+    heading = interpolate(parts[0]).strip() if parts else frame['title']
+    ink = escape(brand.ink, quote=True)
+
+    def rich(text):
+        # escaped text; the look's bold variables drawn bold
+        out, at = [], 0
+        for m in PLACEHOLDER.finditer(text):
+            out.append(escape(text[at:m.start()]))
+            name = m[1]
+            if name in substitutions:
+                piece = escape(substitutions[name])
+                out.append(f'<b style="color:{ink};">{piece}</b>' if name in look.bold else piece)
+            else:
+                out.append(escape(m[0]))
+            at = m.end()
+        out.append(escape(text[at:]))
+        return ''.join(out).replace('\n', '<br>')
+    sub_html = '<br>'.join(rich(part.strip()) for part in parts[1:])
+    provider = context.get('provider') if context.get('provider') in PROVIDER_LABELS else (
+        'google' if context.get('preview') else 'email')
+    facts, lines = [], []
+    for fact in look.facts:
+        if fact.when and not str(substitutions.get(fact.when) or '').strip():
+            continue
+        item = dict(icon=_image(fact.icon.replace('{provider}', provider), origin), step=fact.step,
+                    name=interpolate(fact.name), small=interpolate(fact.small), value=interpolate(fact.value),
+                    chip=interpolate(fact.chip), tone=fact.tone)
+        facts.append(item)
+        lines.append((item['step'] + '. ' if item['step'] else '') + item['name']
+                     + (' (' + item['small'] + ')' if item['small'] else '') + ': ' + (item['value'] or item['chip']))
+    countdown = None
+    day = _day(raw_purge)
+    if look.countdown and day:
+        days = [str((day - timedelta(days=7 - i)).day) for i in range(8)]
+        countdown = (days, look.countdown[0], look.countdown[1], interpolate(look.countdown[2]))
+    note_html, note = '', None
+    if look.note:
+        # {{unsubscribe_url}} (0.4.1): a short link in the note ('Stop these emails'); the text part keeps the address
+        unsubscribe = substitutions.get('unsubscribe_url', '')
+        text = interpolate(look.note.replace('{{unsubscribe_url}}', '\x00'))
+        mail = escape(brand.contact_email, quote=True)
+        link = (f'<a href="mailto:{mail}" style="color:{escape(brand.accent, quote=True)};text-decoration:underline;">'
+                f'{mail}</a>')
+        note_html = escape(text).replace('{{contact}}', link)
+        if re.fullmatch(r'https?://[^\s<>"]{1,400}', unsubscribe):
+            stop = (f'<a href="{escape(unsubscribe, quote=True)}" style="color:inherit;text-decoration:underline;">'
+                    f'{escape(locales.words(frame["lang"])["stop_link"])}</a>')
+        else:
+            stop = escape(unsubscribe)
+        note_html = note_html.replace('\x00', stop)
+        text = text.replace('\x00', unsubscribe)
+        if look.note_lead:
+            note_html = f'<b style="color:{ink};">{escape(interpolate(look.note_lead))}</b> ' + note_html
+        note = ((interpolate(look.note_lead) + ' ') if look.note_lead else '') + text.replace('{{contact}}',
+                                                                                             brand.contact_email)
+    html = render_look_html(brand, heading=heading, sub_html=sub_html, facts=facts, facts_head=interpolate(
+        look.facts_head), countdown=countdown, note_html=note_html, note_tone=look.note_tone, **frame)
+    extra = ''
+    if countdown:
+        extra += '\n\n' + countdown[3]
+    if lines:
+        extra += '\n\n' + ((interpolate(look.facts_head) + '\n') if look.facts_head else '') + '\n'.join(lines)
+    return html, extra, note

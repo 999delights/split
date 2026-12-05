@@ -53,7 +53,7 @@ else
   "$UV" pip install -q --python "$PYTHON" "${REQUIREMENTS[@]}"
 fi
 # vendor/app_kit is the pinned app_kit (docs/APP-KIT.md): a changed, missing or extra file stops the deploy
-"$PYTHON" infra/scripts/check_vendor.py vendor/app_kit --version 0.3.0
+"$PYTHON" infra/scripts/check_vendor.py vendor/app_kit --version 0.4.1
 "$PYTHON" -m unittest services.identity.test_runtime services.identity.test_deployment_check services.backend.test_mysql_app tests.test_backend -v
 
 # Only this environment's configuration: never another environment's database or keys.

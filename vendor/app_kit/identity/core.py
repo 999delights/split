@@ -848,7 +848,10 @@ class Identity:
             self.execute(c, 'INSERT INTO user_devices(id,user_id,installation_id,platform,name,model,app_version,last_seen_at) '
                             'VALUES(:d,:u,:i,:p,:n,:m,:v,:t)', **params)
             if alert and known:
-                self.notice(c, uid, 'new-device', {'device_name': name, 'device_platform': platform}, 'new-device:' + did)
+                # signed_in_at: ISO UTC; the email shows it in words when the Brand has friendly_values
+                moment = datetime.fromtimestamp(self.now(), timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+                self.notice(c, uid, 'new-device', {'device_name': name, 'device_platform': platform,
+                                                   'signed_in_at': moment}, 'new-device:' + did)
         return did, name
 
     def devices(self, uid, current_sid=None):

@@ -1,4 +1,4 @@
-app_kit_ui 0.3.0
+app_kit_ui 0.4.1
 192d1f6e20265cd548e0371fcbb500c9dcc6175de26fa555611601c916810567  analysis_options.yaml
 58f0e1b0bc0495468af6e2a496a380fd04b51dc717f2878baf5ad32e8d05f887  lib/app_kit_ui.dart
 5bcfdf8351aedcd2e6c4de812c4013cae31ea0f2418fd115ace4a490c66e187a  lib/src/account_avatar.dart
@@ -17,4 +17,4 @@ b3fa3e11d2f59606a1304d051a2589c2debbf121a4c93cf7948bb9864a963820  lib/src/delete
 0707ed2912b4996c46b0b4edcbf696edb0435c89aa0c93c8f03d7f692d6917c2  lib/src/store.dart
 3c71948d15e19b71b283bf5531b2340f72ed873f428f2cabe96ffe36864424a9  lib/src/strings.dart
 35c92923dc8fc7171db76de74273eb930d218715ed252fc459218d96e2ce7de9  lib/src/widgets.dart
-3b01e39edaee660b57a6ef829462d6bfec0dffd1d2978ca0f27c8afe78eb4e76  pubspec.yaml
+35fa91c1972601eab7ec5e730fc3c9b0f7afc7914e261725ecc0c461487a729a  pubspec.yaml
