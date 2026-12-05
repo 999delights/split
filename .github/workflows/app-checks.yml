@@ -14,7 +14,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 infra/scripts/check_vendor.py vendor/app_kit_ui --version 0.4.1
       - name: The app uses the vendored copy
         run: grep -qF '../../vendor/app_kit_ui' apps/mobile/pubspec.yaml

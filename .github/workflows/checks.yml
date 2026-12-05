@@ -19,6 +19,6 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bash -n infra/linux/deploy.sh && bash -n infra/linux/dev-deploy-poll.sh
       - run: node --check infra/pm2/ecosystem.config.js && node --check infra/pm2/dev-deploy.config.cjs
